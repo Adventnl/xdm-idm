@@ -685,25 +685,25 @@ export default class App {
         chrome.contextMenus.removeAll(() => {
             chrome.contextMenus.create({
                 id: 'download-any-link',
-                title: "Download with XDM",
+                title: "Download with Internet Download Manager",
                 contexts: ["link", "video", "audio", "all"]
             });
 
             chrome.contextMenus.create({
                 id: 'download-image-link',
-                title: "Download Image with XDM",
+                title: "Download Image with Internet Download Manager",
                 contexts: ["image"]
             });
 
             chrome.contextMenus.create({
                 id: 'bulk-page',
-                title: "Download all with XDM…",
+                title: "Download all with Internet Download Manager…",
                 contexts: ["page"]
             });
 
             chrome.contextMenus.create({
                 id: 'bulk-selection',
-                title: "Download selected links with XDM…",
+                title: "Download selected links with Internet Download Manager…",
                 contexts: ["selection"]
             });
         });
@@ -757,7 +757,7 @@ export default class App {
      */
     async sendBatch(request) {
         if (!this.connector.isConnected()) {
-            return { ok: false, notRunning: true, error: "XDM isn't running" };
+            return { ok: false, notRunning: true, error: "Internet Download Manager isn't running" };
         }
         let items = Array.isArray(request.items) ? request.items : [];
         items = items.filter(item => item && this.isSupportedProtocol(item.url)).slice(0, MAX_BATCH_ITEMS);
@@ -794,7 +794,7 @@ export default class App {
         });
         // A failed post marks the connector disconnected, which is the one failure worth telling apart.
         if (!this.connector.isConnected()) {
-            return { ok: false, notRunning: true, error: "XDM isn't running" };
+            return { ok: false, notRunning: true, error: "Internet Download Manager isn't running" };
         }
         return { ok: true, count: items.length };
     }

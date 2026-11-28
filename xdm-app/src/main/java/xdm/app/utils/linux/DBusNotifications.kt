@@ -1,5 +1,6 @@
 package xdm.app.utils.linux
 
+import xdm.app.APP_NAME
 import xdm.app.AppContext
 import xdm.app.I8N
 import xdm.app.utils.AppLauncher
@@ -71,7 +72,7 @@ internal object DBusNotifications {
                 }
                 val id = bus.call(
                     NAME, PATH, NAME, "Notify", "susssasa{sv}i",
-                    listOf("XDM", 0, icon, title, if (markup) escape(body) else body, listOf("default", I8N.text("MSG_RESTORE")), hints, -1),
+                    listOf(APP_NAME, 0, icon, title, if (markup) escape(body) else body, listOf("default", I8N.text("MSG_RESTORE")), hints, -1),
                 ).first() as Int
                 shown[id] = ClickAction(onClick)
             } catch (e: Exception) {

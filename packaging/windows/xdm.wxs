@@ -21,10 +21,10 @@
      xmlns:fw="http://wixtoolset.org/schemas/v4/wxs/firewall">
 
   <!-- UpgradeCode is XDM 8's, so this MSI removes an XDM 8 installed from its MSI (§5.1). -->
-  <Package Name="Xtreme Download Manager" Manufacturer="Subhra Das Gupta" Language="1033"
+  <Package Name="Internet Download Manager" Manufacturer="Subhra Das Gupta" Language="1033"
            Version="$(var.Version)" UpgradeCode="3E462F34-3D19-4247-AD64-1B74703555D6"
            Scope="perMachineOrUser" Compressed="yes">
-    <SummaryInformation Description="Xtreme Download Manager" />
+    <SummaryInformation Description="Internet Download Manager" />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
     <!-- afterInstallInitialize: the old version is removed first, inside this install's transaction (a failed
@@ -39,11 +39,11 @@
          version installs next to the old one (two entries in Apps & features). With it, the rebuild replaces it.
          Running the very same MSI again still opens Repair/Remove (same ProductCode). -->
     <MajorUpgrade Schedule="afterInstallInitialize" AllowSameVersionUpgrades="yes"
-                  DowngradeErrorMessage="A newer version of Xtreme Download Manager is already installed." />
+                  DowngradeErrorMessage="A newer version of Internet Download Manager is already installed." />
 
     <!-- On Windows 10 the Installer reports 8.1's version, so this lets 8.1 through too; JDK 25 needs 10. -->
     <Launch Condition="Installed OR VersionNT &gt; 602"
-            Message="Xtreme Download Manager needs Windows 10 or later." />
+            Message="Internet Download Manager needs Windows 10 or later." />
 
     <!-- §5.5: block installs that would leave two XDMs fighting over port 8597. -->
     <Property Id="XDM8_MACHINE">
@@ -59,9 +59,9 @@
     <Launch Condition="Installed OR NOT (MSIINSTALLPERUSER = 1 AND XDM8_MACHINE)"
             Message="Xtreme Download Manager 8 is installed for all users. Uninstall it first, or install this version for all users." />
     <Launch Condition="Installed OR NOT (MSIINSTALLPERUSER = 1 AND XDM9_MACHINE)"
-            Message="Xtreme Download Manager is already installed for all users on this computer." />
+            Message="Internet Download Manager is already installed for all users on this computer." />
     <Launch Condition="Installed OR MSIINSTALLPERUSER = 1 OR NOT XDM9_USER"
-            Message="Xtreme Download Manager is installed for your account only. Uninstall it from Settings &gt; Apps first." />
+            Message="Internet Download Manager is installed for your account only. Uninstall it from Settings &gt; Apps first." />
     <!-- §5.8: the collector. ZGC needs Windows 10 1803 (build 17134) or later; the JVM exits at startup on older
          builds. The Installer's own VersionNT/WindowsBuild report 8.1 on Windows 10 (msiexec's manifest), so
          the build comes from the registry: a REG_SZ of digits, which a condition compares as an integer (a
@@ -163,7 +163,7 @@
       <Directory Id="INSTALLFOLDER" Name="XDM" />
     </StandardDirectory>
 
-    <Feature Id="Main" Title="Xtreme Download Manager" Level="1">
+    <Feature Id="Main" Title="Internet Download Manager" Level="1">
       <ComponentGroupRef Id="AppImage" />
       <ComponentGroupRef Id="AppImageGc" />
       <ComponentGroupRef Id="Shortcuts" />
@@ -172,10 +172,10 @@
       <ComponentGroupRef Id="Firewall" />
     </Feature>
 
-    <!-- UI: licence, install folder, and "Launch Xtreme Download Manager" on the last page. -->
+    <!-- UI: licence, install folder, and "Launch Internet Download Manager" on the last page. -->
     <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
     <WixVariable Id="WixUILicenseRtf" Value="$(var.LicenseRtf)" />
-    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch Xtreme Download Manager" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch Internet Download Manager" />
     <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
     <!-- Unelevated: XDM must run as the logged-in user even when msiexec itself was started elevated, or it
          would start in the wrong session and profile.
@@ -224,7 +224,7 @@
                  Text="Add Windows Firewall exception (recommended)" />
         <Control Id="Note" Type="Text" X="20" Y="130" Width="330" Height="60" NoPrefix="yes"
                  HideCondition="MSIINSTALLPERUSER = 1"
-                 Text="Adds an incoming rule for Xtreme Download Manager only. It is removed when Xtreme Download Manager is uninstalled. Without it, Windows asks the first time a torrent starts." />
+                 Text="Adds an incoming rule for Internet Download Manager only. It is removed when Internet Download Manager is uninstalled. Without it, Windows asks the first time a torrent starts." />
         <Control Id="PerUserNote" Type="Text" X="20" Y="130" Width="330" Height="60" NoPrefix="yes" Hidden="yes"
                  ShowCondition="MSIINSTALLPERUSER = 1"
                  Text="Needs an install for all users. Windows asks the first time a torrent starts." />
@@ -319,7 +319,7 @@
          the launch conditions above look for. -->
     <ComponentGroup Id="Shortcuts">
       <Component Id="StartMenuShortcut" Directory="ProgramMenuFolder">
-        <Shortcut Id="StartMenuShortcut" Name="Xtreme Download Manager - XDM" Description="Xtreme Download Manager"
+        <Shortcut Id="StartMenuShortcut" Name="Internet Download Manager" Description="Internet Download Manager"
                   Target="[INSTALLFOLDER]xdm-app.exe" WorkingDirectory="INSTALLFOLDER" />
         <!-- 9.0.1 named it "Xtreme Download Manager". Its removal deletes that shortcut since 9.0.9 removes the
              old version first (§5.1); kept for a 9.0.1 shortcut left behind by an earlier upgrade. -->
@@ -330,14 +330,14 @@
            removes the old version (and its shortcut) first, then writes this one. msiexec /x works without
            elevation for a per-user install. -->
       <Component Id="UninstallShortcut" Directory="ProgramMenuFolder">
-        <Shortcut Id="UninstallShortcut" Name="Uninstall Xtreme Download Manager"
-                  Description="Uninstall Xtreme Download Manager"
+        <Shortcut Id="UninstallShortcut" Name="Uninstall Internet Download Manager"
+                  Description="Uninstall Internet Download Manager"
                   Target="[System64Folder]msiexec.exe" Arguments="/x [ProductCode]" />
         <RegistryValue Root="HKMU" Key="Software\XDM" Name="UninstallShortcut" Type="integer" Value="1"
                        KeyPath="yes" />
       </Component>
       <Component Id="DesktopShortcut" Directory="DesktopFolder">
-        <Shortcut Id="DesktopShortcut" Name="Xtreme Download Manager" Description="Xtreme Download Manager"
+        <Shortcut Id="DesktopShortcut" Name="Internet Download Manager" Description="Internet Download Manager"
                   Target="[INSTALLFOLDER]xdm-app.exe" WorkingDirectory="INSTALLFOLDER" />
         <RegistryValue Root="HKMU" Key="Software\XDM" Name="DesktopShortcut" Type="integer" Value="1"
                        KeyPath="yes" />
@@ -374,7 +374,7 @@
     <ComponentGroup Id="UrlScheme" Directory="INSTALLFOLDER">
       <Component Id="UrlSchemeKeys">
         <RegistryKey Root="HKMU" Key="Software\Classes\xdm-app">
-          <RegistryValue Type="string" Value="URL:Xtreme Download Manager Protocol" KeyPath="yes" />
+          <RegistryValue Type="string" Value="URL:Internet Download Manager Protocol" KeyPath="yes" />
           <!-- The marker that makes the key a URL scheme; its (empty) data is ignored. -->
           <RegistryValue Name="URL Protocol" Type="string" Value="" />
           <RegistryKey Key="shell\open\command">
@@ -405,12 +405,12 @@
         </RegistryKey>
         <RegistryValue Root="HKMU" Key="Software\Classes\.torrent\OpenWithProgids" Name="XDM.Torrent" Type="string" Value="" />
         <RegistryKey Root="HKMU" Key="Software\Xtreme Download Manager\Capabilities">
-          <RegistryValue Name="ApplicationName" Type="string" Value="Xtreme Download Manager" />
+          <RegistryValue Name="ApplicationName" Type="string" Value="Internet Download Manager" />
           <RegistryValue Name="ApplicationDescription" Type="string" Value="Download manager with torrent support" />
           <RegistryValue Key="URLAssociations" Name="magnet" Type="string" Value="XDM.Magnet" />
           <RegistryValue Key="FileAssociations" Name=".torrent" Type="string" Value="XDM.Torrent" />
         </RegistryKey>
-        <RegistryValue Root="HKMU" Key="Software\RegisteredApplications" Name="Xtreme Download Manager"
+        <RegistryValue Root="HKMU" Key="Software\RegisteredApplications" Name="Internet Download Manager"
                        Type="string" Value="Software\Xtreme Download Manager\Capabilities" />
       </Component>
     </ComponentGroup>
@@ -428,8 +428,8 @@
     <ComponentGroup Id="Firewall" Directory="INSTALLFOLDER">
       <Component Id="TorrentFirewallRule" Guid="8EFC146D-BD6A-4204-A741-E0661AFD0305"
                  Condition="XDMFIREWALL = &quot;1&quot; AND ALLUSERS = 1 AND Privileged">
-        <fw:FirewallException Id="XdmTorrentIn" Name="Xtreme Download Manager (torrents)"
-                              Description="Incoming torrent connections to Xtreme Download Manager"
+        <fw:FirewallException Id="XdmTorrentIn" Name="Internet Download Manager (torrents)"
+                              Description="Incoming torrent connections to Internet Download Manager"
                               Program="[INSTALLFOLDER]xdm-app.exe" Profile="all" IgnoreFailure="yes" />
         <RegistryValue Root="HKLM" Key="Software\XDM" Name="FirewallRule" Type="string" Value="1" KeyPath="yes" />
       </Component>

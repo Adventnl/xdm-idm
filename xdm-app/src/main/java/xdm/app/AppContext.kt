@@ -146,8 +146,8 @@ object AppContext {
                     Logger.error("Port ${BrowserIntegration.PORT} is in use by another program")
                     app.showFatalError(
                         I8N.text("ERR_PORT_IN_USE")?.replace("%s", "${BrowserIntegration.PORT}")
-                            ?: "Another program is using port ${BrowserIntegration.PORT}, which XDM needs." +
-                            " Please close that program and start XDM again."
+                            ?: "Another program is using port ${BrowserIntegration.PORT}, which $APP_NAME needs." +
+                            " Please close that program and start $APP_NAME again."
                     )
                     exitProcess(1)
                 }

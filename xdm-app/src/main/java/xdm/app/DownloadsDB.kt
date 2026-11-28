@@ -86,6 +86,9 @@ class AppDB(private val configDir: String) : DownloadStore {
     /** The records matching [predicate], copied out under the list's lock. */
     override fun filter(predicate: (DbRecord) -> Boolean): List<DbRecord> = synchronized(records) { records.filter(predicate) }
 
+    @Synchronized
+    fun any(predicate: (DbRecord) -> Boolean): Boolean = synchronized(records) { records.asReversed().any(predicate) }
+
     /** A copy of the records matching [predicate], taken under the lock. */
     @Synchronized
     fun findAll(predicate: (DbRecord) -> Boolean): List<DbRecord> = synchronized(records) { records.filter(predicate) }

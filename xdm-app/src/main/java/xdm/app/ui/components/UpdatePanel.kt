@@ -15,7 +15,7 @@ class UpdatePanel : BannerPanel(RemixIcon.INSTALL_FILL, "BTN_UPDATE_NOW", "BTN_U
     init {
         actionButton.apply {
             text = "Update"
-            toolTipText = "Open the XDM downloads page"
+            toolTipText = "Open downloads page"
             addActionListener { openDownloadPage() }
         }
         badgeLabel.apply {
@@ -30,8 +30,7 @@ class UpdatePanel : BannerPanel(RemixIcon.INSTALL_FILL, "BTN_UPDATE_NOW", "BTN_U
      */
     fun showUpdate(version: String, url: String, preRelease: Boolean) {
         downloadUrl = url
-        messageLabel.text = if (preRelease) "A new pre-release version ($version) of XDM is available."
-        else "A new version ($version) of XDM is available."
+        messageLabel.text = "Version $version is available."
         badgeLabel.isVisible = preRelease
         setShown(true)
     }

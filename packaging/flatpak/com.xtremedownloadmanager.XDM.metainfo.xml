@@ -2,7 +2,7 @@
 <!-- Shown by GNOME Software and KDE Discover when the .flatpak bundle is opened (private-docs/docs/flatpak.md). -->
 <component type="desktop-application">
   <id>com.xtremedownloadmanager.XDM</id>
-  <name>Xtreme Download Manager</name>
+  <name>Internet Download Manager</name>
   <summary>Download accelerator and video downloader</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-only</project_license>
@@ -13,7 +13,7 @@
   <developer_name>Subhra Das Gupta</developer_name>
   <description>
     <p>
-      Segmented downloads, HLS and DASH video, and browser integration through the XDM browser extension.
+      Segmented downloads, HLS and DASH video, and browser integration through the browser extension.
     </p>
   </description>
   <launchable type="desktop-id">com.xtremedownloadmanager.XDM.desktop</launchable>

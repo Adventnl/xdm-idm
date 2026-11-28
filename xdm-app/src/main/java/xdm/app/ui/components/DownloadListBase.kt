@@ -29,8 +29,12 @@ import javax.swing.table.TableRowSorter
  * sorter and filter, the empty placeholder, and the hover editor that makes the row under the
  * mouse live. Each subclass brings its own row ([install]) and its own mouse and selection rules.
  */
-abstract class DownloadListBase(final override val filter: MainListViewFilter) : DownloadListView {
-    protected val model: MainListViewModel = MainListViewModel()
+abstract class DownloadListBase(
+    final override val filter: MainListViewFilter,
+    columns: List<String> = emptyList()
+) : DownloadListView {
+    private val hasColumns = columns.isNotEmpty()
+    protected val model = if (hasColumns) MainListViewModel(columns, editable = false) else MainListViewModel()
     protected val table: JTable = JTable(model)
     protected val jsp: JScrollPane
     private val cardLayout = CardLayout()
@@ -38,17 +42,21 @@ abstract class DownloadListBase(final override val filter: MainListViewFilter) :
         background = AppTheme.listBackground
     }
     private var editingRow = -1
-    override var bulkSelectionCallback: ((Boolean) -> Unit)? = null
+    override var onSelectionChanged: (() -> Unit)? = null
 
     private val sorter: TableRowSorter<MainListViewModel>
     private val emptyListIcon = createIcon(RemixIcon.BOOK_SHELF_LINE, 96, AppTheme.emptyIconColor)
     private val noMatchIcon = createIcon(RemixIcon.SEARCH_LINE, 96, AppTheme.emptyIconColor)
     private val emptyLabel = JLabel("", SwingConstants.CENTER)
+    private val emptyPanel = JPanel(BorderLayout()).apply {
+        background = AppTheme.listBackground
+        add(emptyLabel, BorderLayout.CENTER)
+    }
 
     protected val window: Window? get() = SwingUtilities.windowForComponent(jsp)
 
     init {
-        table.addMouseMotionListener(
+        if (!hasColumns) table.addMouseMotionListener(
             object : MouseAdapter() {
                 override fun mouseMoved(e: MouseEvent) {
                     val row = table.rowAtPoint(e.point)
@@ -65,7 +73,7 @@ abstract class DownloadListBase(final override val filter: MainListViewFilter) :
                 }
             })
 
-        table.tableHeader = null
+        if (!hasColumns) table.tableHeader = null
         table.fillsViewportHeight = true
         table.background = AppTheme.listBackground
 
@@ -73,6 +81,7 @@ abstract class DownloadListBase(final override val filter: MainListViewFilter) :
             mutableListOf(RowSorter.SortKey(0, SortOrder.DESCENDING))
         sorter = TableRowSorter(model).apply {
             setComparator(0, DownloadSorter())
+            for (column in 0 until model.columnCount) setSortable(column, false)
             sortKeys = keys
         }
         sorter.rowFilter = filter
@@ -80,7 +89,7 @@ abstract class DownloadListBase(final override val filter: MainListViewFilter) :
         sorter.sort()
 
         jsp = JScrollPane(table).apply {
-            viewportBorder = ScaledEmptyBorder(5, 0, 0, 0)
+            viewportBorder = ScaledEmptyBorder(if (hasColumns) 0 else 5, 0, 0, 0)
             border = ScaledEmptyBorder(0, 0, 0, 0)
             autoscrolls = true
         }
@@ -97,8 +106,10 @@ abstract class DownloadListBase(final override val filter: MainListViewFilter) :
         // runs first) and re-open it under the mouse once the table has caught up.
         model.addTableModelListener { e: TableModelEvent ->
             if (e.type == TableModelEvent.UPDATE && e.lastRow != Int.MAX_VALUE) return@addTableModelListener
-            resetEditor()
-            SwingUtilities.invokeLater { editRowUnderMouse() }
+            if (!hasColumns) {
+                resetEditor()
+                SwingUtilities.invokeLater { editRowUnderMouse() }
+            }
         }
 
         // A faint relief on the list background.
@@ -110,11 +121,7 @@ abstract class DownloadListBase(final override val filter: MainListViewFilter) :
             border = ScaledEmptyBorder(0, 0, 90, 0)
             font = font.deriveFont(Font.PLAIN, 14.0f.px)
         }
-        val emptyPanel = JPanel(BorderLayout()).apply {
-            background = AppTheme.listBackground
-            add(emptyLabel, BorderLayout.CENTER)
-        }
-        cardPanel.add(emptyPanel, "EMPTY")
+        if (!hasColumns) cardPanel.add(emptyPanel, "EMPTY")
         cardPanel.add(jsp, "LIST")
         // Filter, search and sort changes re-filter the view without touching the model.
         sorter.addRowSorterListener { updateCard() }
@@ -151,14 +158,29 @@ abstract class DownloadListBase(final override val filter: MainListViewFilter) :
         when {
             model.rowCount == 0 -> showEmpty(text("MSG_NO_DOWNLOAD"), emptyListIcon)
             table.rowCount == 0 -> showEmpty(text("MSG_NO_MATCHING_DOWNLOAD"), noMatchIcon)
-            else -> cardLayout.show(cardPanel, "LIST")
+            else -> showList()
         }
     }
 
     private fun showEmpty(message: String, icon: Icon) {
         emptyLabel.text = message
-        emptyLabel.icon = icon
-        cardLayout.show(cardPanel, "EMPTY")
+        emptyLabel.icon = if (hasColumns) null else icon
+        if (hasColumns) {
+            if (jsp.viewport.view !== emptyPanel) {
+                jsp.setViewportView(emptyPanel)
+                jsp.setColumnHeaderView(table.tableHeader)
+            }
+        } else {
+            cardLayout.show(cardPanel, "EMPTY")
+        }
+    }
+
+    private fun showList() {
+        if (hasColumns) {
+            if (jsp.viewport.view !== table) jsp.setViewportView(table)
+        } else {
+            cardLayout.show(cardPanel, "LIST")
+        }
     }
 
     override fun rowUpdated(index: Int) {
@@ -190,14 +212,11 @@ abstract class DownloadListBase(final override val filter: MainListViewFilter) :
         get() = (0 until model.rowCount).mapNotNull { model.getItemAt(it) }
 
     override fun addRowsChangedListener(listener: () -> Unit) {
-        model.addTableModelListener { listener() }
+        model.addTableModelListener { SwingUtilities.invokeLater(listener) }
     }
 
     override val selectedItems: List<DbRecord>
         get() = table.selectedRows.asList().mapNotNull { model.getItemAt(table.convertRowIndexToModel(it)) }
-
-    override val selectedRowCount: Int
-        get() = table.selectedRowCount
 
     override fun filterStateChanged(state: FilterState) {
         filter.filterState = state

@@ -80,7 +80,7 @@ class VideoPopup {
         // Connected to an XDM older than the extension expects: suggest updating it.
         if (response.outdated) {
             if (response.xdmVersion) {
-                document.getElementById("outdatedVersion").textContent = "XDM " + response.xdmVersion;
+                document.getElementById("outdatedVersion").textContent = "Internet Download Manager " + response.xdmVersion;
             }
             if (response.updateUrl) {
                 document.getElementById("outdatedLink").href = response.updateUrl;

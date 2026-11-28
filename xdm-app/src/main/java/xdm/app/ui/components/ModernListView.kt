@@ -27,7 +27,7 @@ class ModernListView(
                     wasSelecting = selecting
                     table.repaint()
                 }
-                bulkSelectionCallback?.invoke(selecting)
+                onSelectionChanged?.invoke()
             }
         }
 

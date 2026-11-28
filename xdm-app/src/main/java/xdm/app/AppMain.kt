@@ -85,7 +85,7 @@ object AppMain {
 
         System.setProperty("apple.awt.application.appearance", "system")
         System.setProperty("apple.laf.useScreenMenuBar", "true")
-        System.setProperty("apple.awt.application.name", "XDM")
+        System.setProperty("apple.awt.application.name", APP_NAME)
         System.setProperty("apple.awt.enableTemplateImages", "true")
 
         Logger.info("Creating dir: $tempDir")

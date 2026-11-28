@@ -475,7 +475,7 @@ class AppConfig(private val configDir: String) : IAppConfig {
     override var torrentSeedRatioLimit: Float = 1.0f
     override var torrentSeedTimeLimitMinutes: Int = 0
     override var torrentProgressMore: Boolean = true
-    override var progressMore: Boolean = true
+    override var progressMore: Boolean = false
     override var torrentClient: String = TorrentClients.DEFAULT
     override var torrentKeepSession: Boolean = false
     override var torrentAddTrackers: Boolean = false

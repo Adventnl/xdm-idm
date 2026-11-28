@@ -1,7 +1,7 @@
 {
-    "name": "XDM Browser Monitor v9+",
+    "name": "Internet Download Manager Browser Extension",
     "browser_action": {
-        "default_title": "XDM Browser Monitor v9+",
+        "default_title": "Internet Download Manager Browser Extension",
         "default_icon": {
             "16": "icon16-mono.png",
             "48": "icon48-mono.png",
@@ -10,7 +10,7 @@
     },
     "manifest_version": 2,
     "version": "1.2",
-    "description": "Send downloads, videos and page links from Firefox to Xtreme Download Manager (XDM). Works with XDM 9.0 and higher.",
+    "description": "Send downloads, videos and page links from Firefox to Internet Download Manager. Works with Internet Download Manager 9.0 and higher.",
     "homepage_url": "https://github.com/subhra74/xdm",
     "permissions": [
         "tabs",
@@ -26,7 +26,7 @@
             "suggested_key": {
                 "default": "Alt+Shift+D"
             },
-            "description": "Grab all links for this page with XDM"
+            "description": "Grab all links for this page with Internet Download Manager"
         }
     },
     "background": {

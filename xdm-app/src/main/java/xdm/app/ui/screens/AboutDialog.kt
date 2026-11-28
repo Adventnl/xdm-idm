@@ -1,5 +1,6 @@
 package xdm.app.ui.screens
 
+import xdm.app.APP_NAME
 import xdm.app.AppContext
 import xdm.app.I8N.text
 import xdm.app.ui.components.AppTheme
@@ -33,7 +34,7 @@ class AboutDialog private constructor(owner: Window?) : JDialog(owner) {
 
     init {
         setSize(400.px, 380.px)
-        title = "About XDM"
+        title = text("MENU_ABOUT").trimEnd('.', '…')
         if (owner == null) iconImages = windowIconImages
         defaultCloseOperation = DISPOSE_ON_CLOSE
         isResizable = false
@@ -53,7 +54,7 @@ class AboutDialog private constructor(owner: Window?) : JDialog(owner) {
         }
 
         val version = UpdateChecker.loadConfig()?.currentVersion ?: ""
-        val appName = JLabel("Xtreme Download Manager $version".trim()).apply {
+        val appName = JLabel("$APP_NAME $version".trim()).apply {
             font = font.deriveFont(Font.PLAIN, 16f.px)
             horizontalAlignment = SwingConstants.CENTER
         }

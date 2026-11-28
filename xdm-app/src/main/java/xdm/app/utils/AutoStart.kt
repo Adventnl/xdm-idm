@@ -1,5 +1,6 @@
 package xdm.app.utils
 
+import xdm.app.APP_NAME
 import xdm.app.MINIMIZED_FLAG
 import xdm.app.OS
 import xdm.app.recording.RecordingSession
@@ -30,7 +31,6 @@ import java.io.File
  */
 object AutoStart {
     private const val LABEL = "app.xdm.autostart"
-    private const val APP_NAME = "Xtreme Download Manager"
 
     /** Relative to HKCU - [Win32Registry] works there and nowhere else. */
     private const val WIN_RUN_KEY = "Software\\Microsoft\\Windows\\CurrentVersion\\Run"

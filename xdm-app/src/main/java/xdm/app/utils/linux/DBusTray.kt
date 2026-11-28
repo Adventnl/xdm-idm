@@ -1,5 +1,6 @@
 package xdm.app.utils.linux
 
+import xdm.app.APP_NAME
 import xdm.app.AppContext
 import xdm.app.I8N
 import xdm.app.utils.linux.dbus.DBusConnection
@@ -112,7 +113,7 @@ internal object DBusTray {
         private val properties: Map<String, Variant> = linkedMapOf(
             "Category" to Variant("s", "ApplicationStatus"),
             "Id" to Variant("s", "xdm"),
-            "Title" to Variant("s", "XDM"),
+            "Title" to Variant("s", APP_NAME),
             "Status" to Variant("s", "Active"),
             "WindowId" to Variant("i", 0),
             "IconName" to Variant("s", ""),
@@ -123,7 +124,7 @@ internal object DBusTray {
             "AttentionIconName" to Variant("s", ""),
             "AttentionIconPixmap" to Variant("a(iiay)", emptyList<Any>()),
             "AttentionMovieName" to Variant("s", ""),
-            "ToolTip" to Variant("(sa(iiay)ss)", listOf("", emptyList<Any>(), "XDM", "")),
+            "ToolTip" to Variant("(sa(iiay)ss)", listOf("", emptyList<Any>(), APP_NAME, "")),
             "ItemIsMenu" to Variant("b", false),
             "Menu" to Variant("o", MENU_PATH),
         )

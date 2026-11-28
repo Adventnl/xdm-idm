@@ -94,12 +94,12 @@ object SwingCredentialPrompt : CredentialPrompt {
         val message = message(scope, rejected)
         val input = AtomicReference<AuthInput?>()
         if (SwingUtilities.isEventDispatchThread()) {
-            MessageBox.showAuth("XDM", message, modal = true) { input.set(it) }
+            MessageBox.showAuth(APP_NAME, message, modal = true) { input.set(it) }
         } else {
             // A download thread: it waits here, so the dialog need not block any window.
             val answered = CountDownLatch(1)
             SwingUtilities.invokeLater {
-                MessageBox.showAuth("XDM", message, modal = false) {
+                MessageBox.showAuth(APP_NAME, message, modal = false) {
                     input.set(it)
                     answered.countDown()
                 }

@@ -3,14 +3,12 @@ package xdm.app.ui.screens
 import xdm.app.AppContext
 import xdm.app.I8N.text
 import xdm.app.ui.components.AppMenuHandler
-import xdm.app.ui.components.CircularProgress
+import xdm.app.ui.components.AppTheme
 import xdm.app.ui.components.SegmentPanel
 import xdm.app.utils.ScaledEmptyBorder
 import xdm.app.utils.WEBSITE_URL
 import xdm.app.utils.padColumns
-import xdm.app.utils.gbAdd
 import xdm.app.utils.openInDefaultBrowser
-import xdm.app.utils.scaledInsets
 import xdm.app.utils.scaledSize
 import xdm.app.utils.windowIconImages
 import xdm.app.utils.px
@@ -24,12 +22,10 @@ import xdm.core.util.MovePhase
 import xdm.manager.BatchFileCounts
 import xdm.manager.RecordStatus
 import java.awt.BorderLayout
-import java.awt.Color
 import java.awt.Cursor
 import java.awt.Dimension
 import java.awt.GridBagConstraints
 import java.awt.GridBagLayout
-import java.awt.Insets
 import java.awt.Taskbar
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
@@ -39,31 +35,10 @@ import javax.swing.*
 import javax.swing.table.AbstractTableModel
 import javax.swing.table.DefaultTableCellRenderer
 
-/**
- * The progress window of an HTTP, HLS/DASH or batch download (400 × 260):
- *
- * ```
- * ( 46% )  ubuntu-24.04-desktop.iso
- *          Downloading
- *          Download 46%            68.9 MB / 150.0 MB
- *          ▮▮▮▮▯▮▮▯▯▮▯▯   (segments)
- *          Speed 4.2 MB/s                 19 sec left
- * [Less]                               [Cancel] [Pause]
- *  #  Status        Downloaded     (a row per connection, numbered 1..n)
- * ```
- *
- * More/Less shows or hides the table below the buttons, adding [MORE_HEIGHT] px; the choice is remembered
- * ([xdm.app.IAppConfig.progressMore]). The table has a row per connection slot, which the download's progress
- * tracker keeps ([xdm.core.downloaders.web.ConnectionSlots]): never more rows than the most segments live at
- * once, each with the bytes of every segment that used it; the bar above shows all the segments.
- *
- * Pause keeps the window open: the button turns into a disabled Resume until the download has really
- * paused ([showPaused], from the paused event), then Resume starts it again in the same window ([showStarted]).
- * Cancel stops the download and closes the window at once.
- */
 class ProgressWindow(val id: Long) : JFrame() {
     private companion object {
-        const val BASE_HEIGHT = 260
+        const val DASH = "—"
+        const val BASE_HEIGHT = 300
         const val MORE_HEIGHT = 150
 
         /**
@@ -93,20 +68,15 @@ class ProgressWindow(val id: Long) : JFrame() {
     private var isError: Boolean = false
     fun showError(error: DownloadError) {
         this.isError = true
-        lblStat4.text = ""
-        lblStat.text = text("MSG_FAILED")
+        statusValue.text = text("MSG_FAILED")
         val message = downloadErrorText(error)
-        // Messages are kept short (the help link explains the details), but still wrap rather than being cut off.
-        // The message takes both columns: the size label next to it would otherwise squeeze it.
         val escaped = message.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-        lblStat3.text = "<html><body style='width:220px'>$escaped</body></html>"
-        lblStat4.isVisible = false
-        (contentPane.layout as GridBagLayout).let { gl ->
-            gl.setConstraints(lblStat3, gl.getConstraints(lblStat3).apply { gridwidth = 2 })
-        }
+        errorMessage.text = "<html><body style='width:340px'>$escaped</body></html>"
+        errorMessage.isVisible = true
         helpUrl = downloadErrorHelpUrl(error)
         lblHelp.isVisible = helpUrl != null
-        lblStat3.toolTipText = message
+        speedValue.text = DASH
+        etaValue.text = DASH
         btnPauseResume.text = text("LBL_CLOSE")
         // It may have been disabled while finalizing, and Close must always work.
         btnPauseResume.isEnabled = true
@@ -125,11 +95,10 @@ class ProgressWindow(val id: Long) : JFrame() {
      */
     fun showMoving(phase: MovePhase, prg: Int) {
         val status = moveText(phase, prg)
-        lblStat.text = text("STAT_PUBLISHING")
-        title = "[ $prg% ] $status"
-        lblStat1.text = status
-        lblStat3.text = ""
-        lblStat4.text = ""
+        statusValue.text = status
+        title = "$prg% · ${lblFileName.text}"
+        speedValue.text = DASH
+        etaValue.text = DASH
         btnPauseResume.isEnabled = runState == RunState.RUNNING && phase != MovePhase.FINALIZING
         this.prg.value = prg
         windowProgressTaskbar?.setWindowProgressValue(this, prg)
@@ -153,46 +122,21 @@ class ProgressWindow(val id: Long) : JFrame() {
         val assembling = record?.status == RecordStatus.ASSEMBLING
         // Every connection is waiting on a busy server: say when the next attempt is due.
         val retryAt = record?.retryAt?.takeIf { it > System.currentTimeMillis() && !assembling }
-        lblStat.text = files?.let { batchFilesText(it) } ?: text(if (assembling) "STAT_ASSEMBLING" else "DWN_TITLE")
-        lblFileName.text = fileName
-        title = "[ $prg% ] $fileName"
-        textBuf.clear()
-        if (assembling) {
-            textBuf.append(text("STAT_ASSEMBLING") + " " + prg + "%")
-        } else if (prg > 0) {
-            textBuf.append(text("DWN_DOWNLOAD") + " " + prg + "%")
-        } else {
-            textBuf.append(text("DWN_TITLE"))
+        statusValue.text = when {
+            retryAt != null -> retryAtText(retryAt)
+            files != null -> batchFilesText(files)
+            assembling -> text("STAT_ASSEMBLING")
+            else -> text("STAT_DOWNLOADING")
         }
-        lblStat1.text = textBuf.toString()
-        textBuf.clear()
-        if (downloaded > 0) {
-            textBuf.append(formatSize(downloaded.toDouble()))
-        } else {
-            textBuf.append("---")
+        if (fileName != null) {
+            lblFileName.text = fileName
+            lblFileName.toolTipText = fileName
         }
-        // A batch total only counts the sizes known so far, so it can fall behind what is downloaded
-        if (files == null || size <= 0 || downloaded <= size) {
-            textBuf.append(" / ")
-            if (size > 0) {
-                textBuf.append(formatSize(size.toDouble()))
-            } else {
-                textBuf.append("---")
-            }
-        }
-        lblStat2.text = textBuf.toString()
-        if (retryAt != null) {
-            lblStat3.text = retryAtText(retryAt)
-        } else if (speed > 0) {
-            lblStat3.text = "Speed " + formatSize(speed.toDouble()) + "/s"
-        } else {
-            lblStat3.text = "Speed ---"
-        }
-        if (eta > 0) {
-            lblStat4.text = toLongEta(eta) + " left"
-        } else {
-            lblStat4.text = "---"
-        }
+        title = "$prg% · ${lblFileName.text}"
+        sizeValue.text = if (size > 0 && (files == null || downloaded <= size)) formatSize(size.toDouble()) else DASH
+        downloadedValue.text = if (downloaded > 0) formatSize(downloaded.toDouble()) else DASH
+        speedValue.text = if (speed > 0 && retryAt == null) formatSize(speed.toDouble()) + "/s" else DASH
+        etaValue.text = if (eta > 0 && retryAt == null) toLongEta(eta) else DASH
         this.prg.value = prg
         // Not decided by [assembling]: that is the record's status now, and the download's last update (all
         // slots finished) often reaches this thread after the status has already turned to assembling.
@@ -203,10 +147,9 @@ class ProgressWindow(val id: Long) : JFrame() {
     /** The download has really paused (its paused event): Resume is ready. */
     fun showPaused() {
         runState = RunState.PAUSED
-        lblStat.text = text("STAT_PAUSED")
-        lblStat1.text = text("STAT_PAUSED")
-        lblStat3.text = "Speed ---"
-        lblStat4.text = "---"
+        statusValue.text = text("STAT_PAUSED")
+        speedValue.text = DASH
+        etaValue.text = DASH
         btnPauseResume.text = text("MENU_RESUME")
         btnPauseResume.isEnabled = true
     }
@@ -225,7 +168,6 @@ class ProgressWindow(val id: Long) : JFrame() {
         segModel.update(slots)
     }
 
-    private val textBuf = StringBuilder(100)
     /**
      * Closes this window *and* drops it from [xdm.app.AppInstance]'s map, so the per-second progress
      * updates stop. Plain `dispose()` left the window in that map, and it kept formatting labels and
@@ -239,31 +181,30 @@ class ProgressWindow(val id: Long) : JFrame() {
     private val btnMore = JButton().apply { addActionListener { setMore(!tableHolder.isVisible, remember = true) } }
     private val segModel = SegmentTableModel()
     private val tableHolder = JPanel(BorderLayout()).apply {
-        border = ScaledEmptyBorder(0, 10, 10, 10)
+        border = ScaledEmptyBorder(6, 0, 0, 0)
         add(JScrollPane(segmentTable()))
-        // Not the table's own preferred height (hundreds of px): GridBag would squeeze the labels to fit it.
-        preferredSize = Dimension(10.px, (MORE_HEIGHT - 10).px)
+        preferredSize = Dimension(10.px, MORE_HEIGHT.px)
         minimumSize = Dimension(10.px, 40.px)
     }
     private val btnPauseResume = JButton(text("MENU_PAUSE")).apply { addActionListener { pauseOrResume() } }
     private val btnCancel = JButton(text("ND_CANCEL")).apply { addActionListener { cancelDownload() } }
-    val prg = CircularProgress().apply {
-        value = 0
-        preferredSize = scaledSize(80, 80)
-        minimumSize = scaledSize(80, 80)
+    private val prg = JProgressBar(0, 100).apply {
+        preferredSize = scaledSize(10, 20)
+        putClientProperty("FlatLaf.style", "arc: 5")
+        accessibleContext.accessibleName = text("TW_PROGRESS")
     }
-    val segPanel = SegmentPanel().apply {
-        preferredSize = scaledSize(80, 5)
+    private val segPanel = SegmentPanel().apply {
+        preferredSize = scaledSize(10, 5)
     }
-    val lblFileName = JLabel("---")
-    val lblStat = JLabel(text("DWN_TITLE")).apply {
-        font = this.font.deriveFont(font.size.toFloat() - 1)
-        foreground = Color.GRAY
+    val lblFileName = JLabel(DASH).apply {
+        font = font.deriveFont(java.awt.Font.BOLD, font.size2D + 1f)
     }
-    val lblStat1 = JLabel("---")
-    val lblStat2 = JLabel("---")
-    val lblStat3 = JLabel("---")
-    val lblStat4 = JLabel("---")
+    private val statusValue = JLabel(text("STAT_DOWNLOADING"))
+    private val sizeValue = JLabel(DASH)
+    private val downloadedValue = JLabel(DASH)
+    private val speedValue = JLabel(DASH)
+    private val etaValue = JLabel(DASH)
+    private val errorMessage = JLabel().apply { isVisible = false }
 
     /** The website page for the current error; set by [showError]. */
     private var helpUrl: String? = null
@@ -284,111 +225,65 @@ class ProgressWindow(val id: Long) : JFrame() {
         title = text("DWN_TITLE")
         // A top-level frame of its own, with its own taskbar button: without this it shows Java's icon.
         iconImages = windowIconImages
-        size = scaledSize(400, BASE_HEIGHT)
+        size = scaledSize(530, BASE_HEIGHT)
+        minimumSize = scaledSize(375, BASE_HEIGHT)
 
-        val b1 = Box.createHorizontalBox().apply {
-            border = ScaledEmptyBorder(10, 15, 10, 15)
+        val buttons = Box.createHorizontalBox().apply {
+            border = ScaledEmptyBorder(10, 0, 0, 0)
             add(btnMore)
             add(Box.createHorizontalGlue())
-            add(btnCancel)
-            add(Box.createRigidArea(scaledSize(10, 10)))
             add(btnPauseResume)
-            // No band of its own: the buttons and the table sit on the window's background.
+            add(Box.createHorizontalStrut(8.px))
+            add(btnCancel)
         }
-
-        val gridBagLayout = GridBagLayout().apply {
-            columnWidths = intArrayOf(0, 0, 0, 0, 0, 0, 0)
-            rowHeights = intArrayOf(0, 0, 0, 0, 0, 0, 0, 0)
-            columnWeights = doubleArrayOf(0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-            // Row 5 (the help link) takes the spare height, or row 7 (the table) while it is shown: see setMore.
-            rowWeights = doubleArrayOf(0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0)
+        val metrics = JPanel(GridBagLayout()).apply {
+            isOpaque = false
+            listOf(
+                "PROP_STATUS" to statusValue,
+                "PROP_SIZE" to sizeValue,
+                "DWN_DOWNLOAD" to downloadedValue,
+                "TW_SPEED" to speedValue,
+                "TW_TIME_LEFT" to etaValue
+            ).forEachIndexed { row, (label, value) ->
+                add(JLabel(text(label)).apply {
+                    foreground = AppTheme.sidebarForeground
+                    labelFor = value
+                    border = ScaledEmptyBorder(2, 0, 2, 16)
+                }, GridBagConstraints().apply {
+                    gridx = 0; gridy = row; anchor = GridBagConstraints.WEST
+                })
+                add(value, GridBagConstraints().apply {
+                    gridx = 1; gridy = row; weightx = 1.0; fill = GridBagConstraints.HORIZONTAL
+                })
+            }
         }
-        contentPane.layout = gridBagLayout
-
-        gbAdd(
-            prg, contentPane, padding = scaledInsets(20, 15, 0, 0),
-            rowSpan = 5, alignment = GridBagConstraints.NORTHWEST
-        )
-        gbAdd(
-            lblFileName,
-            contentPane,
-            gridX = 1,
-            padding = scaledInsets(20, 10, 0, 15),
-            alignment = GridBagConstraints.SOUTHWEST,
-            colSpan = 2,
-        )
-        gbAdd(
-            lblStat,
-            contentPane,
-            gridX = 1,
-            gridY = 1,
-            padding = scaledInsets(5, 10, 7, 15),
-            alignment = GridBagConstraints.NORTHWEST,
-            colSpan = 2,
-        )
-        gbAdd(
-            lblStat1,
-            contentPane,
-            gridX = 1,
-            gridY = 2,
-            padding = scaledInsets(9, 10, 5, 5),
-            alignment = GridBagConstraints.WEST,
-        )
-        gbAdd(
-            lblStat2,
-            contentPane,
-            gridX = 2,
-            gridY = 2,
-            padding = scaledInsets(9, 10, 5, 15),
-            alignment = GridBagConstraints.EAST,
-        )
-        gbAdd(
-            segPanel,
-            contentPane,
-            gridX = 1,
-            gridY = 3,
-            padding = scaledInsets(5, 10, 5, 15),
-            alignment = GridBagConstraints.WEST,
-            colSpan = 2,
-            horizontalFill = true,
-        )
-        gbAdd(
-            lblStat3,
-            contentPane,
-            gridX = 1,
-            gridY = 4,
-            padding = scaledInsets(5, 10, 5, 5),
-            alignment = GridBagConstraints.WEST,
-        )
-        gbAdd(
-            lblStat4,
-            contentPane,
-            gridX = 2,
-            gridY = 4,
-            padding = scaledInsets(5, 10, 5, 15),
-            alignment = GridBagConstraints.EAST,
-        )
-        gbAdd(
-            lblHelp,
-            contentPane,
-            gridX = 1,
-            gridY = 5,
-            padding = scaledInsets(5, 10, 5, 15),
-            alignment = GridBagConstraints.NORTHWEST,
-            colSpan = 2,
-        )
-        gbAdd(
-            b1,
-            contentPane,
-            gridX = 0,
-            gridY = 6,
-            alignment = GridBagConstraints.WEST,
-            colSpan = 3,
-            horizontalFill = true,
-        )
-        contentPane.add(tableHolder, GridBagConstraints().apply {
-            gridx = 0; gridy = 7; gridwidth = 3; fill = GridBagConstraints.BOTH
-        })
+        val overview = JPanel(BorderLayout(0, 8.px)).apply {
+            background = AppTheme.listBackground
+            border = BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(AppTheme.sidebarBorder),
+                ScaledEmptyBorder(10, 12, 10, 12)
+            )
+            add(lblFileName, BorderLayout.NORTH)
+            add(metrics)
+            add(JPanel(BorderLayout()).apply {
+                isOpaque = false
+                add(errorMessage, BorderLayout.NORTH)
+                add(lblHelp, BorderLayout.SOUTH)
+            }, BorderLayout.SOUTH)
+        }
+        val transfer = JPanel(BorderLayout(0, 8.px)).apply {
+            add(overview, BorderLayout.NORTH)
+            add(JPanel(BorderLayout(0, 4.px)).apply {
+                add(prg, BorderLayout.NORTH)
+                add(segPanel, BorderLayout.CENTER)
+            }, BorderLayout.CENTER)
+            add(buttons, BorderLayout.SOUTH)
+        }
+        contentPane = JPanel(BorderLayout()).apply {
+            border = ScaledEmptyBorder(12, 12, 12, 12)
+            add(transfer, BorderLayout.NORTH)
+            add(tableHolder, BorderLayout.CENTER)
+        }
         setMore(AppContext.config.progressMore, remember = false)
         rootPane.defaultButton = btnPauseResume
         addWindowListener(
@@ -412,11 +307,7 @@ class ProgressWindow(val id: Long) : JFrame() {
     /** Shows or hides the segment table, growing or shrinking the window by its [MORE_HEIGHT] px. */
     private fun setMore(on: Boolean, remember: Boolean) {
         tableHolder.isVisible = on
-        btnMore.text = text(if (on) "TW_LESS" else "TW_MORE")
-        (contentPane.layout as GridBagLayout).rowWeights.let {
-            it[5] = if (on) 0.0 else 1.0
-            it[7] = if (on) 1.0 else 0.0
-        }
+        btnMore.text = text(if (on) "DWN_HIDE_DETAILS" else "DWN_SHOW_DETAILS")
         // Relative, so a window an error message made taller keeps its extra lines.
         setSize(width, if (on) height + MORE_HEIGHT.px else maxOf(height - MORE_HEIGHT.px, BASE_HEIGHT.px))
         validate()

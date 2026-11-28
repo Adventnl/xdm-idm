@@ -1,5 +1,6 @@
 package xdm.app.utils
 
+import xdm.app.APP_NAME
 import xdm.app.AppContext
 import xdm.app.I8N
 import xdm.core.util.Logger
@@ -38,7 +39,7 @@ object AppExit {
         }, "torrent-exit-ui").start()
     }
 
-    private fun closingWindow() = JFrame("XDM").apply {
+    private fun closingWindow() = JFrame(APP_NAME).apply {
         iconImages = windowIconImages
         defaultCloseOperation = JFrame.DO_NOTHING_ON_CLOSE
         isResizable = false

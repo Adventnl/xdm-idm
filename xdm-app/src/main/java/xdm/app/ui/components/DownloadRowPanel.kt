@@ -35,12 +35,9 @@ val DbRecord.canResume: Boolean
     get() = status != RecordStatus.FINISHED && status != RecordStatus.DOWNLOADING && status != RecordStatus.READY
             && status != RecordStatus.ASSEMBLING && status != RecordStatus.MOVING
 
-/**
- * What a download row shows: the icon tile, file name and status lines, progress and the row
- * buttons. Display only; the list views (Modern and Classic) add their own mouse handling on top,
- * so neither mode's clicks can leak into the other. [root] lets a view paint its own row background.
- */
-class DownloadRowPanel(val root: JPanel = JPanel()) {
+/** Display and actions for a row in the Modern download list. */
+class DownloadRowPanel {
+    val root = JPanel()
     val lblTitle: JLabel
     val icon: JLabel
     val iconBadge: JPanel
@@ -78,7 +75,6 @@ class DownloadRowPanel(val root: JPanel = JPanel()) {
     private val iconCache = HashMap<String, Icon>()
 
     /** Glyph of each row button, so [selected] can redraw it in the other color. Declared before `init`, which fills it. */
-    private val buttonGlyphs = LinkedHashMap<JButton, RemixIcon>()
 
     /** Icon for a file that matches no category, and for the neutral pre-render state. */
     val defaultIcon: Icon get() = tileIcon(CategoryStyle.ALL_ICON, AppTheme.tile(null as DownloadCategory?).glyph)
@@ -138,7 +134,6 @@ class DownloadRowPanel(val root: JPanel = JPanel()) {
         })
 
         val p1 = JPanel(BorderLayout(0, 0))
-        // Transparent so a row background painted by [root] (Classic's selection wash) shows through.
         val panDetails = JPanel(BorderLayout()).apply { isOpaque = false }
         panDetails.border = ScaledEmptyBorder(0, 0, 0, 10)
         prg = JProgressBar()
@@ -198,22 +193,8 @@ class DownloadRowPanel(val root: JPanel = JPanel()) {
         btn.putClientProperty("JButton.buttonType", "toolBarButton")
         btn.isFocusable = false
         btn.addActionListener(e)
-        buttonGlyphs[btn] = iconName
         return btn
     }
-
-    /**
-     * Whether the row sits on a selection card (Classic list): the subtitle and the button icons
-     * then take the theme's brighter selected colors. Icons come from [iconCache], so switching is a lookup.
-     */
-    var selected: Boolean = false
-        set(value) {
-            field = value
-            lblInfo.foreground = if (value) AppTheme.listSelectedInfoForeground else AppTheme.listInfoForeground
-            lblProgress.onSelection = value
-            val color = if (value) AppTheme.listSelectedButtonColor else AppTheme.listButtonColor
-            for ((btn, glyph) in buttonGlyphs) btn.icon = tileIcon(glyph, color)
-        }
 
     val height: Int
         get() = root.preferredSize.height
@@ -350,14 +331,6 @@ class DownloadRowPanel(val root: JPanel = JPanel()) {
             font = plainFont
         }
 
-        /** Whether the row sits on the selection card: the pill fill is then painted opaque. */
-        var onSelection = false
-            set(value) {
-                if (field == value) return
-                field = value
-                if (pill != null) repaint()
-            }
-
         var pill: StatusPill? = null
             set(value) {
                 if (field == value) return
@@ -383,9 +356,7 @@ class DownloadRowPanel(val root: JPanel = JPanel()) {
                     StatusPill.SEEDING -> AppTheme.seedingBackground
                     StatusPill.PAUSED -> AppTheme.pausedBackground
                 }
-                // On the selection card a translucent fill would mix with the card color, so paint
-                // it as it looks on an unselected row.
-                g2.color = if (onSelection) AppTheme.solidOverList(fill) else fill
+                g2.color = fill
                 g2.fillRoundRect(0, (height - h) / 2, width, h, h, h)
                 g2.dispose()
             }

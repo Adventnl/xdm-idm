@@ -16,7 +16,7 @@ import javax.swing.KeyStroke
 /**
  * The main window's download list. Two implementations, picked in Settings: [ModernListView]
  * (check box tiles, title click opens) and [ClassicListView] (click selects, double-click opens).
- * They share the model, filter, sorter, row display and menu, but never each other's mouse handling.
+ * They share the model, filter, sorter and menu, but never each other's mouse handling.
  */
 interface DownloadListView {
     val component: Component
@@ -24,13 +24,11 @@ interface DownloadListView {
     /** Every download the list knows about, ignoring the current filter. EDT only. */
     val records: List<DbRecord>
     val selectedItems: List<DbRecord>
-    val selectedRowCount: Int
 
     /** The current filter, search text included, so a replacement view can start from it. */
     val filter: MainListViewFilter
 
-    /** Called with true when the toolbar should show its bulk actions for the selection, false when not. */
-    var bulkSelectionCallback: ((Boolean) -> Unit)?
+    var onSelectionChanged: (() -> Unit)?
 
     fun rowUpdated(index: Int)
     fun rowDeleted(index: Int)

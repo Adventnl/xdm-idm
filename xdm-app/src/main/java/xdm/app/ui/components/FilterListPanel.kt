@@ -7,20 +7,17 @@ import xdm.app.displayName
 import xdm.app.utils.RemixIcon
 import xdm.app.utils.ScaledEmptyBorder
 import xdm.app.utils.createIcon
-import xdm.app.utils.openInDefaultBrowser
 import xdm.app.utils.px
 import xdm.manager.DbRecord
 import xdm.manager.DownloadCategory
 import xdm.manager.RecordStatus
 import java.awt.BorderLayout
 import java.awt.Component
-import java.awt.Cursor
 import java.awt.Dimension
 import java.awt.Font
 import java.awt.Rectangle
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
-import java.awt.font.TextAttribute
 import javax.swing.*
 import javax.swing.border.MatteBorder
 
@@ -84,10 +81,10 @@ class FilterListPanel(
         val box = FilterBox().apply {
             add(sectionLabel(text("CAT_SECTION_LIBRARY")))
             add(stateFilterList)
-            add(Box.createVerticalStrut(14.px))
+            add(Box.createVerticalStrut(12.px))
             add(sectionLabel(text("CAT_SECTION_TYPES")))
             add(catFilterList)
-            border = ScaledEmptyBorder(14, 2, 14, 2)
+            border = ScaledEmptyBorder(10, 2, 10, 2)
             isOpaque = true
             background = AppTheme.sidebarBackground
         }
@@ -103,10 +100,8 @@ class FilterListPanel(
             viewport.background = AppTheme.sidebarBackground
         }
 
-        // The "Stay in touch" link stays pinned below the lists rather than scrolling with them.
         root = JPanel(BorderLayout()).apply {
             add(jsp, BorderLayout.CENTER)
-            add(stayInTouchLink(), BorderLayout.SOUTH)
             border = MatteBorder(0, 0, 0, 1, AppTheme.sidebarBorder)
             background = AppTheme.sidebarBackground
         }
@@ -225,7 +220,7 @@ class FilterListPanel(
             cellRenderer = FilterListRenderer(::countOf)
             alignmentX = 0f
             // Side padding so the pill floats clear of the panel edges.
-            border = ScaledEmptyBorder(0, 10, 0, 10)
+            border = ScaledEmptyBorder(0, 6, 0, 6)
             val hover = object : MouseAdapter() {
                 override fun mouseMoved(e: MouseEvent) = setHover(locationToIndex(e.point).takeIf {
                     it != -1 && getCellBounds(it, it).contains(e.point)
@@ -244,51 +239,11 @@ class FilterListPanel(
             addMouseMotionListener(hover)
         }
 
-    /** The small spaced-out uppercase caption above each section, lined up with the row text. */
-    private fun sectionLabel(title: String): JLabel = JLabel(title.uppercase()).apply {
-        font = font.deriveFont(Font.BOLD, 9.0f.px).deriveFont(mapOf(TextAttribute.TRACKING to 0.08f))
+    private fun sectionLabel(title: String): JLabel = JLabel(title).apply {
+        font = font.deriveFont(Font.BOLD, 11f.px)
         foreground = AppTheme.sidebarSection
         alignmentX = 0f
-        border = ScaledEmptyBorder(0, 18, 8, 10)
-    }
-
-    /**
-     * The "Stay in touch" link at the foot of the sidebar: opens the GitHub page on supporting XDM.
-     * Uses the same inset and padding as a selected row's pill, so it lines up with the rows.
-     * The label truncates with an ellipsis instead of widening the sidebar.
-     */
-    private fun stayInTouchLink(): JComponent {
-        val label = JLabel(text("SIDEBAR_STAY_IN_TOUCH")).apply {
-            font = font.deriveFont(Font.BOLD, font.size2D - 1f)
-            foreground = AppTheme.sidebarForeground
-        }
-        val card = JPanel(BorderLayout(8.px, 0)).apply {
-            isOpaque = false
-            border = ScaledEmptyBorder(9, 8, 9, 10)
-            cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
-            toolTipText = SUPPORT_URL
-            add(JLabel(createIcon(RemixIcon.USER_HEART_FILL, 16, AppTheme.accent)), BorderLayout.WEST)
-            add(label, BorderLayout.CENTER)
-            addMouseListener(object : MouseAdapter() {
-                override fun mouseClicked(e: MouseEvent) {
-                    if (SwingUtilities.isLeftMouseButton(e)) openInDefaultBrowser(SUPPORT_URL)
-                }
-
-                override fun mouseEntered(e: MouseEvent) {
-                    label.foreground = AppTheme.accent
-                }
-
-                override fun mouseExited(e: MouseEvent) {
-                    label.foreground = AppTheme.sidebarForeground
-                }
-            })
-        }
-        // 12px sides: the lists' 10px padding plus the box's 2px, so the card lines up with the pills.
-        return JPanel(BorderLayout()).apply {
-            isOpaque = false
-            border = ScaledEmptyBorder(6, 12, 6, 12)
-            add(card)
-        }
+        border = ScaledEmptyBorder(0, 12, 4, 8)
     }
 
     /** State rows draw the outlined glyph muted, and the filled one in the accent when selected. */
@@ -320,7 +275,4 @@ class FilterListPanel(
     val component: Component
         get() = this.root
 
-    private companion object {
-        const val SUPPORT_URL = "https://github.com/subhra74/xdm/blob/master/SUPPORT.md"
-    }
 }

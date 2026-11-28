@@ -19,12 +19,12 @@ import javax.swing.table.AbstractTableModel
  * The model therefore reports [rows], a count owned by the EDT that only changes together with the
  * event the sorter receives, and never indexes past the current [db] contents.
  */
-class MainListViewModel : AbstractTableModel(), ListChangeListener {
+class MainListViewModel(private val columns: List<String> = listOf(""), private val editable: Boolean = true) : AbstractTableModel(), ListChangeListener {
     private var rows = db.size
 
-    override fun getColumnCount(): Int {
-        return 1
-    }
+    override fun getColumnCount() = columns.size
+
+    override fun getColumnName(column: Int) = columns[column]
 
     override fun getRowCount(): Int {
         return rows
@@ -57,9 +57,7 @@ class MainListViewModel : AbstractTableModel(), ListChangeListener {
         return db.getOrNull(index)
     }
 
-    override fun isCellEditable(rowIndex: Int, columnIndex: Int): Boolean {
-        return true
-    }
+    override fun isCellEditable(rowIndex: Int, columnIndex: Int) = editable
 
     /**
      * Every fireTable* call ends here. Runs on the EDT only and keeps [rows] in step with the event:

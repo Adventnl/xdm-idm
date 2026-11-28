@@ -6,7 +6,6 @@ import xdm.app.utils.px
 import java.awt.BorderLayout
 import java.awt.Color
 import java.awt.Component
-import java.awt.Font
 import java.awt.Graphics
 import java.awt.Graphics2D
 import java.awt.RenderingHints
@@ -35,13 +34,11 @@ class FilterListRenderer(private val countOf: (FilterItem) -> Int?) : ListCellRe
         font = font.deriveFont(11.0f.px)
     }
     private val plainFont = label.font.deriveFont(12.5f.px)
-    private val boldFont = plainFont.deriveFont(Font.BOLD)
 
     private val row = PillPanel().apply {
         add(label, BorderLayout.CENTER)
         add(count, BorderLayout.EAST)
-        // The same 30px row (7 + 16 + 7) whatever the state, so selecting never shifts the text.
-        border = ScaledEmptyBorder(9, 8, 9, 10)
+        border = ScaledEmptyBorder(4, 6, 4, 8)
     }
 
     override fun getListCellRendererComponent(
@@ -59,7 +56,7 @@ class FilterListRenderer(private val countOf: (FilterItem) -> Int?) : ListCellRe
         label.apply {
             text = value.text
             icon = if (isSelected) value.selectedIcon else value.icon
-            font = plainFont//if (isSelected) boldFont else plainFont
+            font = plainFont
             foreground = if (isSelected) AppTheme.sidebarSelectedForeground else AppTheme.sidebarForeground
         }
         count.apply {
@@ -81,7 +78,7 @@ class FilterListRenderer(private val countOf: (FilterItem) -> Int?) : ListCellRe
             val g2 = g.create() as Graphics2D
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
             g2.color = c
-            g2.fillRoundRect(0, 0, width, height, 14.px, 14.px)
+            g2.fillRoundRect(0, 0, width, height, 6.px, 6.px)
             g2.dispose()
         }
     }

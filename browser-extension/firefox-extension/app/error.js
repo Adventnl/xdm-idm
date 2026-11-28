@@ -11,7 +11,7 @@ window.onload = function () {
             return;
         }
         document.getElementById("notice").className = "notice ok";
-        document.getElementById("status").textContent = "Connected to XDM";
+        document.getElementById("status").textContent = "Connected to Internet Download Manager";
         document.getElementById("detail").textContent =
             "Click the XDM icon again to see what has been detected on this page.";
         document.getElementById("actions").hidden = true;

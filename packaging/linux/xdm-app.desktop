@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Xtreme Download Manager - XDM
+Name=Internet Download Manager
 GenericName=Download Manager
 Comment=Download accelerator and video downloader
 Exec=/opt/xdm-app/bin/xdm-app %U

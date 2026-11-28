@@ -109,11 +109,11 @@ JAVA_OPTIONS=(
 # The image, its one launcher and the macOS bundle are all "xdm-app" (xdm-app.app): a stable,
 # space-free name, which is also what XDM registers with the OS (the login entry, the xdm-app://
 # handler). The name people see is set separately (FINDER_DISPLAY_NAME below, the .desktop Name=).
-APP_NAME="Xtreme Download Manager"
+APP_NAME="Internet Download Manager"
 LAUNCHER_NAME="xdm-app"
-VENDOR="Xtreme Download Manager"
+VENDOR="Internet Download Manager"
 URL_SCHEME="xdm-app"
-DESCRIPTION="Xtreme Download Manager"
+DESCRIPTION="Internet Download Manager"
 MAIN_CLASS="xdm.app.AppMain"
 MAIN_JAR="xdm-app.jar"
 APP_MODULE="xdm.app"
@@ -163,7 +163,7 @@ Usage: packaging/build-bundle.sh [options] [-- extra jpackage args]
   -o, --out DIR       Output directory (default: build/dist)
   -h, --help          This message
 
-Output: macOS: build/dist/$LAUNCHER_NAME.app (shown as XDM); --type dmg also makes
+Output: macOS: build/dist/$LAUNCHER_NAME.app (shown as $APP_NAME); --type dmg also makes
         build/dist/$LAUNCHER_NAME-<version>-<arch>.dmg from it.
         Linux: build/dist/$LAUNCHER_NAME. The $LAUNCHER_NAME launcher is what the login entry and the
         $URL_SCHEME:// handler are registered against.
@@ -212,8 +212,8 @@ fi
 # on macOS, from CFBundleName ($MAC_DISPLAY_NAME: menu bar, Dock) and the localized CFBundleDisplayName
 # ($FINDER_DISPLAY_NAME: Finder, Launchpad, Spotlight).
 IMAGE_NAME="$LAUNCHER_NAME"
-MAC_DISPLAY_NAME="XDM"
-FINDER_DISPLAY_NAME="Xtreme Download Manager - XDM"
+MAC_DISPLAY_NAME="$APP_NAME"
+FINDER_DISPLAY_NAME="$APP_NAME"
 # A macOS dmg is made here from the patched app image (hdiutil, below), not by jpackage, whose dmg
 # would carry an unpatched Info.plist (no xdm-app:// scheme, broken signature).
 JPACKAGE_TYPE="$PKG_TYPE"
@@ -666,7 +666,7 @@ case "$OS" in
     # file name (xdm-app.app). Apple wants <= 15 characters there; Finder's longer name is the
     # localized CFBundleDisplayName added below.
     ARGS+=(--mac-package-identifier com.xtremedownloadmanager.xdm
-           --mac-package-name "$MAC_DISPLAY_NAME")
+           --mac-package-name "$LAUNCHER_NAME")
     ;;
   linux)
     # The image's icon (lib/xdm-app.png); the packages install their own copies under hicolor.
@@ -689,6 +689,7 @@ if [[ "$OS" == "mac" && "$JPACKAGE_TYPE" == "app-image" ]]; then
     # display name, and use that only while the plist's CFBundleDisplayName equals the folder name
     # (xdm-app). So the plist keeps xdm-app and en.lproj carries the name people see.
     echo ">> display name: $FINDER_DISPLAY_NAME"
+    plutil -replace CFBundleName -string "$MAC_DISPLAY_NAME" "$PLIST"
     plutil -replace CFBundleDisplayName -string "$IMAGE_NAME" "$PLIST" >/dev/null 2>&1 ||
       plutil -insert CFBundleDisplayName -string "$IMAGE_NAME" "$PLIST"
     plutil -replace LSHasLocalizedDisplayName -bool true "$PLIST" >/dev/null 2>&1 ||

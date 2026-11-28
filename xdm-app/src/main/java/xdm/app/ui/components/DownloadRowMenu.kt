@@ -15,7 +15,7 @@ import javax.swing.SwingUtilities
  * fresh for every show, from the record(s) it acts on.
  *
  * [withPrimaryActions] adds Open, Open folder, Pause/Resume and Delete to the single-row menu.
- * Classic sets it, since a right click is far from the row buttons; Modern keeps its ⋯ menu as is.
+ * Classic puts these actions in the context menu. Modern has dedicated row buttons.
  */
 class DownloadRowMenu(private val withPrimaryActions: Boolean) {
 

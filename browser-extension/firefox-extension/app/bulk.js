@@ -697,7 +697,7 @@ function renderSummary() {
 
 /** The page is named in the window title only; the picker itself has no room to spare. */
 function showPage(title, url) {
-    document.title = "Download with XDM — " + (mode === "selection" ? "selected links on " : "") + (title || url || "");
+    document.title = "Download with Internet Download Manager — " + (mode === "selection" ? "selected links on " : "") + (title || url || "");
 }
 
 function setBusy(text) {

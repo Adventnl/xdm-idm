@@ -14,173 +14,164 @@ import xdm.app.utils.WEBSITE_URL
 import xdm.app.utils.createIcon
 import xdm.app.utils.openInDefaultBrowser
 import xdm.app.utils.px
-import xdm.app.utils.scaledSize
 import xdm.app.utils.showMenu
 import xdm.app.utils.shownWindow
+import java.awt.BorderLayout
 import java.awt.Color
 import java.awt.Component
-import java.awt.Dimension
-import java.awt.Insets
 import java.awt.event.ActionEvent
 import java.awt.event.ActionListener
-import javax.swing.Box
 import javax.swing.ButtonGroup
 import javax.swing.JButton
 import javax.swing.JComponent
+import javax.swing.JMenu
+import javax.swing.JMenuBar
 import javax.swing.JMenuItem
+import javax.swing.JPanel
 import javax.swing.JPopupMenu
 import javax.swing.JRadioButtonMenuItem
 import javax.swing.JTextField
 import javax.swing.JToolBar
 import javax.swing.SwingUtilities
-import javax.swing.UIManager
-import kotlin.system.exitProcess
+import javax.swing.BorderFactory
+import javax.swing.JScrollPane
+import javax.swing.ScrollPaneConstants
+import javax.swing.SwingConstants
+import javax.swing.event.DocumentEvent
+import javax.swing.event.DocumentListener
 
 class AppToolBar(
     searchCallback: (String) -> Unit,
-    buttonCallback: ActionListener,
     private val sortCallback: (SortKey, Boolean) -> Unit,
-    /** Invoked after the settings window saves, so the main window can apply settings it reads once. */
-    private val settingsSavedCallback: () -> Unit = {}
+    private val settingsSavedCallback: () -> Unit,
+    resume: () -> Unit,
+    pause: () -> Unit,
+    pauseAll: () -> Unit,
+    delete: () -> Unit,
+    clear: () -> Unit,
+    schedule: () -> Unit
 ) {
-    private val btnNew: JButton
-    private val btnSort: JButton
-    private val btnSettings: JButton
-    private val btnClear: JButton
-    private val btnMenu: JButton
-    private val btnDelete: JButton
     private val toolbar = JToolBar()
-    private val btnNewGap: Component
-    private val btnSortGap: Component
-    private val btnSettingsGap: Component
-    private val btnClearGap: Component
-    private val btnDeleteGap: Component
-    private val contextMenu: JPopupMenu
+    private val root = JPanel(BorderLayout())
+    private val btnResume = toolButton(RemixIcon.PLAY_CIRCLE_LINE, "MENU_RESUME", resume)
+    private val btnPause = toolButton(RemixIcon.PAUSE_CIRCLE_LINE, "MENU_PAUSE", pause)
+    private val btnPauseAll = toolButton(RemixIcon.PAUSE_CIRCLE_LINE, "TOOL_PAUSE_ALL", pauseAll)
+    private val btnDelete = toolButton(RemixIcon.DELETE_BIN_LINE, "TOOL_DELETE", delete)
+    private val btnSchedule = toolButton(RemixIcon.PROGRESS_2_LINE, "MENU_SCHEDULE", schedule)
     private val sortMenu: JPopupMenu
     private val newMenu: JPopupMenu
-    private lateinit var mSettings: JMenuItem
-    private lateinit var mHelp: JMenuItem
-    private lateinit var mUpdate: JMenuItem
-    private lateinit var mAbout: JMenuItem
-    private lateinit var mExit: JMenuItem
-    private lateinit var mSortNameAsc: JMenuItem
-    private lateinit var mSortNameDesc: JMenuItem
-    private lateinit var mSortSizeAsc: JMenuItem
-    private lateinit var mSortSizeDesc: JMenuItem
-    private lateinit var mSortDateAsc: JMenuItem
-    private lateinit var mSortDateDesc: JMenuItem
-
-
     init {
-        this.contextMenu = createContextMenu()
-        this.sortMenu = createSortMenu()
-        this.newMenu = createNewMenu()
-        // Opens the kind-of-download menu; the main window's TOOL_DOWNLOAD action is its first item.
-        this.btnNew = createToolButton(RemixIcon.ADD_LARGE_FILL, {}, "TOOL_DOWNLOAD", Color.gray)
-        this.btnNew.addActionListener {
-            showMenu(btnNew, newMenu, alignStart = true)
-        }
-        this.btnNewGap = Box.createRigidArea(scaledSize(5, 0))
-
-        this.btnClear = createToolButton(RemixIcon.DELETE_BIN_LINE, buttonCallback, "TOOL_CLEAR", Color.gray)
-        this.btnClearGap = Box.createRigidArea(scaledSize(5, 0))
-
-        this.btnDelete = createToolButton(RemixIcon.DELETE_BIN_LINE, buttonCallback, "TOOL_DELETE", Color.gray)
-        this.btnDeleteGap = Box.createRigidArea(scaledSize(5, 0))
-
-        this.btnSort = createToolButton(RemixIcon.SORT_DESC, buttonCallback, "TOOL_SORT", Color.gray) // "Stop all");
-        this.btnSort.addActionListener {
-            showMenu(btnSort, sortMenu)
-        }
-        this.btnSortGap = Box.createRigidArea(scaledSize(5, 0))
-
-        this.btnSettings = createToolButton(RemixIcon.SETTINGS_4_LINE, buttonCallback, "TOOL_SETTINGS", Color.gray) // "Settings");
-        this.btnSettingsGap = Box.createRigidArea(scaledSize(5, 0))
-        this.btnSettings.addActionListener { showSettings() }
-
-        this.btnMenu = createToolButton(RemixIcon.MENU_LINE, Color.gray)
-        btnMenu.addActionListener {
-            showMenu(btnMenu, contextMenu)
+        sortMenu = createSortMenu()
+        newMenu = createNewMenu()
+        val addUrl = { AppContext.app.addDownload(null) }
+        val addVideo = { AppMenuHandler.showVideoDialog(SwingUtilities.windowForComponent(toolbar)) }
+        val btnSort = toolButton(RemixIcon.SORT_DESC, "TOOL_SORT", {}).apply {
+            addActionListener { showMenu(this, sortMenu) }
         }
 
         toolbar.apply {
-            add(btnNew)
-            add(btnNewGap)
-            add(btnClear)
-            add(btnClearGap)
-            add(btnSort)
-            add(btnSortGap)
-            add(btnSettings)
-            add(btnSettingsGap)
+            isFloatable = false
+            background = AppTheme.sidebarBackground
+            border = BorderFactory.createEmptyBorder(4.px, 6.px, 4.px, 6.px)
+            add(toolButton(RemixIcon.ADD_LARGE_FILL, "TOOL_ADD_URL", addUrl, AppTheme.accent))
+            add(toolButton(RemixIcon.MORE_2_FILL, "TOOL_DOWNLOAD", {}).apply {
+                addActionListener { showMenu(this, newMenu, alignStart = true) }
+            })
+            addSeparator()
+            add(btnResume)
+            add(btnPause)
+            add(btnPauseAll)
             add(btnDelete)
-            add(btnDeleteGap)
-            add(Box.createHorizontalGlue())
-
-            background = AppTheme.listBackground
+            addSeparator()
+            add(toolButton(RemixIcon.MOVIE_LINE, "NEW_VIDEO_DOWNLOAD", addVideo))
+            add(btnSchedule)
+            add(btnSort)
+            add(toolButton(RemixIcon.SETTINGS_4_LINE, "TOOL_SETTINGS", ::showSettings))
         }
 
-        val txtSearch = JTextField(12).apply {
-            addActionListener {
-                searchCallback(this.text)
-            }
-            putClientProperty(FlatClientProperties.STYLE, "arc: 10")
+        val search = JTextField(12).apply {
+            toolTipText = text("SEARCH")
+            accessibleContext.accessibleName = text("SEARCH")
             putClientProperty("JTextField.placeholderText", text("SEARCH"))
-            putClientProperty(
-                "JTextField.trailingIcon", createIcon(RemixIcon.SEARCH_LINE, 16, Color.GRAY)
-            )
+            putClientProperty("JTextField.trailingIcon", createIcon(RemixIcon.SEARCH_LINE, 14, CategoryStyle.neutralIcon()))
+            putClientProperty(FlatClientProperties.STYLE, "arc: 6")
+            document.addDocumentListener(object : DocumentListener {
+                override fun insertUpdate(e: DocumentEvent) = searchCallback(this@apply.text)
+                override fun removeUpdate(e: DocumentEvent) = searchCallback(this@apply.text)
+                override fun changedUpdate(e: DocumentEvent) = searchCallback(this@apply.text)
+            })
         }
-        val d = txtSearch.preferredSize
-        val d2 = Dimension(d.width, d.height + 5.px)
-        txtSearch.maximumSize = d2
-        txtSearch.preferredSize = d2
-
-        toolbar.apply {
-            add(txtSearch)
-            add(Box.createRigidArea(scaledSize(5, 0)))
-            add(btnMenu)
-            add(Box.createRigidArea(scaledSize(5, 0)))
+        val menuBar = JMenuBar().apply {
+            isOpaque = false
+            isBorderPainted = false
+            add(JMenu(text("MAIN_TASKS")).apply {
+                newMenu.components.filterIsInstance<JMenuItem>().forEach { original ->
+                    add(JMenuItem(original.text).apply { addActionListener { original.doClick() } })
+                }
+                addSeparator()
+                add(menuItem("TOOL_CLEAR", clear))
+                add(menuItem("MENU_EXIT", xdm.app.utils.AppExit::exit))
+            })
+            add(JMenu(text("MAIN_DOWNLOADS")).apply {
+                listOf(btnResume, btnPause, btnPauseAll, btnDelete, btnSchedule).forEach { button ->
+                    add(JMenuItem(button.text).apply {
+                        isEnabled = button.isEnabled
+                        button.addPropertyChangeListener("enabled") { isEnabled = button.isEnabled }
+                        addActionListener { button.doClick() }
+                    })
+                }
+            })
+            add(JMenu(text("MAIN_VIEW")).apply {
+                add(menuItem("TOOL_SORT") { showMenu(btnSort, sortMenu) })
+                add(menuItem("TOOL_SETTINGS", ::showSettings))
+            })
+            add(JMenu(text("MAIN_HELP")).apply {
+                add(menuItem("MENU_HELP_SUP") { openInDefaultBrowser(WEBSITE_HELP_URL) })
+                add(menuItem("MENU_UPDATE") {
+                    val version = UpdateChecker.loadConfig()?.currentVersion
+                    openInDefaultBrowser(
+                        if (version != null) "$UPDATE_CHECK_PAGE_URL?v=$version" else "$WEBSITE_URL/download/"
+                    )
+                })
+                add(menuItem("MENU_ABOUT") { AboutDialog.open(SwingUtilities.windowForComponent(toolbar)) })
+            })
         }
-    }
-
-    private fun createContextMenu(): JPopupMenu {
-        val a = createMenuListener()
-        val ctx = JPopupMenu()
-        mSettings = addMenuItem("TITLE_SETTINGS", ctx, a)
-        mUpdate = addMenuItem("MENU_UPDATE", ctx, a)
-        mHelp = addMenuItem("MENU_HELP_SUP", ctx, a)
-        mAbout = addMenuItem("MENU_ABOUT", ctx, a)
-        mExit = addMenuItem("MENU_EXIT", ctx, a)
-        return ctx
-    }
-
-    /** The + New menu: one item per kind of download. */
-    private fun createNewMenu(): JPopupMenu {
-        val ctx = JPopupMenu()
-        val window = { SwingUtilities.windowForComponent(toolbar) }
-        fun item(key: String, action: () -> Unit) = ctx.add(JMenuItem(text(key)).apply {
-            name = key
-            addActionListener { action() }
+        root.add(JPanel(BorderLayout()).apply {
+            add(menuBar, BorderLayout.WEST)
+            add(JPanel().apply { add(search) }, BorderLayout.EAST)
+        }, BorderLayout.NORTH)
+        root.add(JScrollPane(toolbar, ScrollPaneConstants.VERTICAL_SCROLLBAR_NEVER,
+            ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED).apply {
+            border = BorderFactory.createMatteBorder(1, 0, 1, 0, AppTheme.sidebarBorder)
+            isWheelScrollingEnabled = false
         })
-        item("NEW_HTTP_DOWNLOAD") { AppContext.app.addDownload(null) }
-        item("NEW_VIDEO_DOWNLOAD") { AppMenuHandler.showVideoDialog(window()) }
-        item("NEW_TORRENT_DOWNLOAD") { AppMenuHandler.showTorrentDialog(window()) }
-        item("MENU_STREAM_DOWNLOAD") { AppMenuHandler.showStreamDialog(window()) }
-        item("MENU_BATCH_DOWNLOAD") { AppMenuHandler.showBatchDialog(window()) }
-        return ctx
+    }
+
+    private fun menuItem(key: String, action: () -> Unit) = JMenuItem(text(key)).apply {
+        addActionListener { action() }
+    }
+
+    private fun createNewMenu() = JPopupMenu().apply {
+        val window = { SwingUtilities.windowForComponent(toolbar) }
+        add(menuItem("NEW_HTTP_DOWNLOAD") { AppContext.app.addDownload(null) })
+        add(menuItem("NEW_VIDEO_DOWNLOAD") { AppMenuHandler.showVideoDialog(window()) })
+        add(menuItem("NEW_TORRENT_DOWNLOAD") { AppMenuHandler.showTorrentDialog(window()) })
+        add(menuItem("MENU_STREAM_DOWNLOAD") { AppMenuHandler.showStreamDialog(window()) })
+        add(menuItem("MENU_BATCH_DOWNLOAD") { AppMenuHandler.showBatchDialog(window()) })
     }
 
     private fun createSortMenu(): JPopupMenu {
         val a = createSortMenuListener()
         val ctx = JPopupMenu()
         val group = ButtonGroup()
-        mSortNameAsc = addSortMenuItem("SORT_NAME_ASC", SortKey.NAME, true, ctx, group, a)
-        mSortNameDesc = addSortMenuItem("SORT_NAME_DESC", SortKey.NAME, false, ctx, group, a)
+        addSortMenuItem("SORT_NAME_ASC", SortKey.NAME, true, ctx, group, a)
+        addSortMenuItem("SORT_NAME_DESC", SortKey.NAME, false, ctx, group, a)
         ctx.addSeparator()
-        mSortSizeAsc = addSortMenuItem("SORT_SIZE_ASC", SortKey.SIZE, true, ctx, group, a)
-        mSortSizeDesc = addSortMenuItem("SORT_SIZE_DESC", SortKey.SIZE, false, ctx, group, a)
+        addSortMenuItem("SORT_SIZE_ASC", SortKey.SIZE, true, ctx, group, a)
+        addSortMenuItem("SORT_SIZE_DESC", SortKey.SIZE, false, ctx, group, a)
         ctx.addSeparator()
-        mSortDateAsc = addSortMenuItem("SORT_DATE_ASC", SortKey.DATE, true, ctx, group, a)
-        mSortDateDesc = addSortMenuItem("SORT_DATE_DESC", SortKey.DATE, false, ctx, group, a)
+        addSortMenuItem("SORT_DATE_ASC", SortKey.DATE, true, ctx, group, a)
+        addSortMenuItem("SORT_DATE_DESC", SortKey.DATE, false, ctx, group, a)
         return ctx
     }
 
@@ -213,49 +204,6 @@ class AppToolBar(
         }
     }
 
-    private fun addMenuItem(id: String, menu: JComponent, a: ActionListener): JMenuItem {
-        val mItem = JMenuItem(text(id)).apply {
-            name = id
-            addActionListener(a)
-        }
-        menu.add(mItem)
-        return mItem
-    }
-
-    private fun createMenuListener(): ActionListener {
-        return ActionListener { e: ActionEvent ->
-            val name = (e.source as? JComponent)?.name
-            when (name) {
-                "TITLE_SETTINGS" -> {
-                    showSettings()
-                }
-
-                "MENU_LANG" -> {
-
-                }
-
-                "MENU_UPDATE" -> {
-                    val version = UpdateChecker.loadConfig()?.currentVersion
-                    openInDefaultBrowser(
-                        if (version != null) "$UPDATE_CHECK_PAGE_URL?v=$version" else "$WEBSITE_URL/download/"
-                    )
-                }
-
-                "MENU_HELP_SUP" -> {
-                    openInDefaultBrowser(WEBSITE_HELP_URL)
-                }
-
-                "MENU_ABOUT" -> {
-                    AboutDialog.open(SwingUtilities.windowForComponent(toolbar))
-                }
-
-                "MENU_EXIT" -> {
-                    xdm.app.utils.AppExit.exit()
-                }
-            }
-        }
-    }
-
     private fun showSettings() {
         SingleWindows.show(SettingsWindow::class) {
             SettingsWindow().apply {
@@ -267,38 +215,22 @@ class AppToolBar(
     }
 
     val component: Component
-        get() = toolbar
+        get() = root
 
-    fun setMultiSelectView(isMultiSelect: Boolean) {
-        btnSettings.isVisible = !isMultiSelect
-        btnSettingsGap.isVisible = !isMultiSelect
-
-        btnClear.isVisible = !isMultiSelect
-        btnClearGap.isVisible = !isMultiSelect
-
-        btnDelete.isVisible = isMultiSelect
-        btnDeleteGap.isVisible = isMultiSelect
+    fun updateActions(canResume: Boolean, canPause: Boolean, canPauseAll: Boolean, canDelete: Boolean, canSchedule: Boolean) {
+        btnResume.isEnabled = canResume
+        btnPause.isEnabled = canPause
+        btnPauseAll.isEnabled = canPauseAll
+        btnDelete.isEnabled = canDelete
+        btnSchedule.isEnabled = canSchedule
     }
 
-    private fun createToolButton(
-        iconName: RemixIcon,
-        callback: ActionListener,
-        key: String,
-        iconColor: Color = Color.gray
-    ): JButton {
-        return JButton(text(key)).apply {
+    private fun toolButton(iconName: RemixIcon, key: String, action: () -> Unit, color: Color = CategoryStyle.neutralIcon()) =
+        JButton(text(key)).apply {
             name = key
-            iconTextGap = 10
-            icon = createIcon(iconName, 16, iconColor)
-            margin = Insets(5, 5, 5, 5)
-            addActionListener(callback)
+            iconTextGap = 5
+            horizontalTextPosition = SwingConstants.RIGHT
+            icon = createIcon(iconName, 19, color)
+            addActionListener { action() }
         }
-    }
-
-    private fun createToolButton(iconName: RemixIcon, iconColor: Color = Color.gray): JButton {
-        return JButton().apply {
-            icon = createIcon(iconName, 16, iconColor)
-            margin = Insets(5, 5, 5, 5)
-        }
-    }
 }

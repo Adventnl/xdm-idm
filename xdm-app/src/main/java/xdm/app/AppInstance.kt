@@ -222,7 +222,7 @@ class AppInstance : IAppInstance {
         runCatching { desktop.addAppEventListener(AppReopenedListener { showAppWindow() }) }
         // Dock and app menu Quit: the same exit as the Exit items (closes torrents, with its window if slow).
         runCatching { desktop.setQuitHandler { _, _ -> xdm.app.utils.AppExit.exit() } }
-        // App menu → "About Xtreme Download Manager": XDM's own dialog instead of the generic one.
+        // App menu → "About Internet Download Manager": XDM's own dialog instead of the generic one.
         // Called on the EDT; owned by the main window only while it is on screen.
         runCatching {
             desktop.setAboutHandler { AboutDialog.open(if (::appWindow.isInitialized) appWindow else null) }
@@ -243,7 +243,7 @@ class AppInstance : IAppInstance {
     override fun showFatalError(message: String) {
         val show = Runnable {
             // Truly ownerless, so it has a taskbar button on Windows: with no main window yet, nothing else shows.
-            JOptionPane(message, JOptionPane.ERROR_MESSAGE).createDialog("XDM").apply {
+            JOptionPane(message, JOptionPane.ERROR_MESSAGE).createDialog(APP_NAME).apply {
                 runCatching { iconImages = windowIconImages }
                 isVisible = true
                 dispose()
@@ -407,7 +407,7 @@ class AppInstance : IAppInstance {
             } else {
                 prgWnd = ProgressWindow(id).apply {
                     lblFileName.text = fileName
-                    title = "[ 0% ] $fileName"
+                    title = "0% · $fileName"
                     lastSegments[id]?.let { (segData, slots) -> showSegments(segData, slots) }
                     isVisible = true
                 }
@@ -510,7 +510,7 @@ class AppInstance : IAppInstance {
     private fun showRefreshWindowInternal(id: Long) {
         // Refreshing rewrites an HTTP task's link; there is nothing to refresh without one.
         if (AppContext.taskInfoDB.getHttpTask(id) == null) {
-            MessageBox.show(appWindow, "XDM", text("ERR_NO_REFRESH"))
+            MessageBox.show(appWindow, APP_NAME, text("ERR_NO_REFRESH"))
             return
         }
         // Null when the download carries no origin or Referer: the dialog then offers only the
