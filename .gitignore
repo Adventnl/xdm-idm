@@ -1,0 +1,35 @@
+target/
+.DS_Store
+.idea/
+hls-muxer
+build
+
+hls-muxer.zip
+handoff
+# Installers dropped into packaging/ (the scripts themselves write to build/)
+packaging/*.msi
+packaging/*.exe
+packaging/*.dmg
+packaging/*.pkg
+packaging/*.deb
+packaging/*.rpm
+packaging/*.AppImage
+packaging/*.tar.gz
+packaging/*.zip
+
+# Private docs (separate repo)
+/private-docs/
+/CLAUDE.md
+hs_err_pid27504.log
+
+# Local test credentials (NTLM test VM account)
+/test-credentials/
+.claude/launch.json
+experiments
+
+# Android (Gradle) project
+xdm-android/.gradle/
+xdm-android/.kotlin/
+xdm-android/local.properties
+# Native libraries (libxdmtorrent.so) are fetched or copied in, never committed
+xdm-android/app/src/main/jniLibs/

@@ -1,0 +1,442 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  XDM 9 MSI (PACKAGING.md §5). Built by packaging\build-bundle.ps1 -Type msi from the jpackage app image:
+
+    wix build xdm.wxs -arch x64|arm64 -ext WixToolset.Util.wixext -ext WixToolset.UI.wixext
+              -ext WixToolset.Firewall.wixext
+              -bindpath AppImage=<image dir> -d Version=<a.b.c> -d IconFile=<ico> -d LicenseRtf=<rtf>
+
+  Needs WiX 7 or later: Scope="perMachineOrUser" does not exist before v7.0.0 (v6 only has perUserOrMachine,
+  which defaults to a per-user install).
+
+  x64 and arm64 are separate MSIs with the same UpgradeCode, so either one upgrades the other.
+-->
+<?if $(sys.BUILDARCH) != "x64" AND $(sys.BUILDARCH) != "arm64" ?>
+<?error XDM is built for -arch x64 or -arch arm64 only ?>
+<?endif?>
+
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util"
+     xmlns:fw="http://wixtoolset.org/schemas/v4/wxs/firewall">
+
+  <!-- UpgradeCode is XDM 8's, so this MSI removes an XDM 8 installed from its MSI (§5.1). -->
+  <Package Name="Xtreme Download Manager" Manufacturer="Subhra Das Gupta" Language="1033"
+           Version="$(var.Version)" UpgradeCode="3E462F34-3D19-4247-AD64-1B74703555D6"
+           Scope="perMachineOrUser" Compressed="yes">
+    <SummaryInformation Description="Xtreme Download Manager" />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <!-- afterInstallInitialize: the old version is removed first, inside this install's transaction (a failed
+         install rolls back to it), then the new files go in (§5.1). Needed since 9.0.9: app\xdm-app.cfg comes
+         from one of two components, G1 or ZGC (§5.8), and a removal after the new files would delete the
+         file whenever the new component isn't the one the old version installed it with (every update
+         from 9.0.8 or earlier on a ZGC machine). Running XDMs are ended before the removal: the installing
+         user's by XdmKillBeforeValidate, other users' by the old version's own close step, which runs in its
+         removal (§5.3). XDM 8's removal deletes its Run value; it happens first now, so the AutoStart
+         component below writes it again (XDM_RUN was read before).
+         AllowSameVersionUpgrades: every build gets a new ProductCode, so without it a rebuilt MSI of the same
+         version installs next to the old one (two entries in Apps & features). With it, the rebuild replaces it.
+         Running the very same MSI again still opens Repair/Remove (same ProductCode). -->
+    <MajorUpgrade Schedule="afterInstallInitialize" AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="A newer version of Xtreme Download Manager is already installed." />
+
+    <!-- On Windows 10 the Installer reports 8.1's version, so this lets 8.1 through too; JDK 25 needs 10. -->
+    <Launch Condition="Installed OR VersionNT &gt; 602"
+            Message="Xtreme Download Manager needs Windows 10 or later." />
+
+    <!-- §5.5: block installs that would leave two XDMs fighting over port 8597. -->
+    <Property Id="XDM8_MACHINE">
+      <RegistrySearch Root="HKLM" Key="Software\Xtreme Download Manager" Name="Installed2" Type="raw"
+                      Bitness="always32" />
+    </Property>
+    <Property Id="XDM9_MACHINE">
+      <RegistrySearch Root="HKLM" Key="Software\XDM" Name="Installed" Type="raw" Bitness="always64" />
+    </Property>
+    <Property Id="XDM9_USER">
+      <RegistrySearch Root="HKCU" Key="Software\XDM" Name="Installed" Type="raw" Bitness="always64" />
+    </Property>
+    <Launch Condition="Installed OR NOT (MSIINSTALLPERUSER = 1 AND XDM8_MACHINE)"
+            Message="Xtreme Download Manager 8 is installed for all users. Uninstall it first, or install this version for all users." />
+    <Launch Condition="Installed OR NOT (MSIINSTALLPERUSER = 1 AND XDM9_MACHINE)"
+            Message="Xtreme Download Manager is already installed for all users on this computer." />
+    <Launch Condition="Installed OR MSIINSTALLPERUSER = 1 OR NOT XDM9_USER"
+            Message="Xtreme Download Manager is installed for your account only. Uninstall it from Settings &gt; Apps first." />
+    <!-- §5.8: the collector. ZGC needs Windows 10 1803 (build 17134) or later; the JVM exits at startup on older
+         builds. The Installer's own VersionNT/WindowsBuild report 8.1 on Windows 10 (msiexec's manifest), so
+         the build comes from the registry: a REG_SZ of digits, which a condition compares as an integer (a
+         missing or non-numeric value compares false, so G1). XDMGC=G1 on the msiexec command line forces G1
+         (testing, support). XdmGc picks the launcher config and archive components in AppImageGc below; they
+         are transitive, so a repair after a Windows upgrade re-picks. -->
+    <Property Id="XDMWINBUILD" Secure="yes">
+      <RegistrySearch Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion" Name="CurrentBuildNumber"
+                      Type="raw" Bitness="always64" />
+    </Property>
+    <Property Id="XDMGC" Secure="yes" />
+    <Property Id="XdmGc" Value="g1" />
+    <SetProperty Id="XdmGc" Value="zgc" After="AppSearch" Sequence="both"
+                 Condition="XDMWINBUILD &gt;= 17134 AND NOT (XDMGC ~= &quot;G1&quot;)" />
+    <!-- §5.4: the login entry. Read before install, as the installing user, to keep their choice on upgrade. -->
+    <Property Id="XDM_RUN">
+      <RegistrySearch Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="XDM" Type="raw"
+                      Bitness="always64" />
+    </Property>
+
+    <!-- §5.9: the torrent firewall rule. XDMFIREWALL is the options page's checkbox ("1" or empty; a checkbox
+         never writes "0", so every test below is = "1"). The choice is saved as HKLM\Software\XDM FirewallRule
+         ("1" or "0") and read here, so an update (quiet included) keeps an unticked box unticked. Ticked by default
+         on a fresh install; never for a per-user install, which can't elevate. Sequence="first": set in the UI
+         sequence when there is a UI, else in the execute sequence, so the user's untick is never overwritten.
+         XDMFIREWALL=0 on a quiet command line leaves it off. -->
+    <Property Id="XDMFIREWALL" Secure="yes" />
+    <Property Id="XDMFIREWALL_SAVED">
+      <RegistrySearch Root="HKLM" Key="Software\XDM" Name="FirewallRule" Type="raw" Bitness="always64" />
+    </Property>
+    <SetProperty Id="XDMFIREWALL" Value="1" After="AppSearch" Sequence="first"
+                 Condition="NOT XDMFIREWALL AND NOT (XDMFIREWALL_SAVED = &quot;0&quot;) AND NOT (MSIINSTALLPERUSER = 1)" />
+
+    <!-- §5.5: XDM 8 from the Microsoft Store. An MSIX package isn't an MSI product, so the UpgradeCode can't remove
+         it. Its data folder is [LocalAppDataFolder]Packages\<package family name>, per user, so the search finds the
+         installing user's copy only (and nothing for an install run as SYSTEM). The family name was checked on the
+         Windows 11 ARM VM with Get-AppxPackage. -->
+    <Property Id="STOREXDM8" Secure="yes">
+      <DirectorySearch Id="StoreXdm8Folder" Depth="0" AssignToProperty="yes"
+                       Path="[LocalAppDataFolder]Packages\56617subhra74.XtremeDownloadManager-XDM_k8tk4t3m207x0" />
+    </Property>
+    <!-- The page's checkbox; ticked by default. A quiet install removes it too unless REMOVESTOREXDM=0 is passed. -->
+    <Property Id="REMOVESTOREXDM" Value="1" Secure="yes" />
+    <!-- Removal: deferred and impersonated, so it runs as the installing user, who owns the per-user package (no
+         elevation needed for that), and just before InstallFinalize, after XDM 9's files are in: it can't be rolled
+         back. Removing the package ends a running XDM 8 and deletes its data (settings, download list); XDM 9
+         doesn't import them (§11.2). Failure doesn't stop the install: both XDMs then compete for port 8597.
+         -NoProfile: the user's profile scripts can be slow, print or prompt. -NonInteractive: WixQuietExec shows no
+         window, so a prompt would hang the install; this makes it fail instead. Output goes to the MSI log. -->
+    <SetProperty Id="XdmRemoveStoreXdm8" Sequence="execute" Before="XdmRemoveStoreXdm8"
+                 Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -Command &quot;Get-AppxPackage -Name '56617subhra74.XtremeDownloadManager-XDM' | Remove-AppxPackage -ErrorAction Stop&quot;" />
+    <CustomAction Id="XdmRemoveStoreXdm8" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixQuietExec"
+                  Execute="deferred" Impersonate="yes" Return="ignore" />
+
+    <!-- §5.3: end every running XDM (XDM 8 and 9 are both xdm-app.exe), including other users'. Timeout is
+         in seconds (WiX multiplies it by 1000). RebootPrompt must be off: WiX rejects it together with
+         TerminateProcess, and its default is on. -->
+    <util:CloseApplication Id="CloseXdm" Target="xdm-app.exe" CloseMessage="yes" ElevatedCloseMessage="yes"
+                           TerminateProcess="1" Timeout="5" RebootPrompt="no" Property="XDMWASRUNNING" />
+    <!-- The close step kills XDM after its timeout and returns at once, and InstallFiles starts ~50 ms later,
+         while the files are still locked: killing XDM takes ~80 ms to release xdm-app.exe (measured, Windows 11
+         ARM, 9.0.1). MSI then replaces them at reboot and, in a quiet install, reboots by itself. So when XDM was
+         running, wait 5 s before copying. waitfor.exe is a Windows built-in; it times out on a signal nobody
+         sends (exit code 1, hence Return="ignore"). The close messages rarely help: XDM hides to the tray on
+         WM_CLOSE, and the elevated step runs outside the user's desktop, where it can't see XDM's windows.
+         TerminateProcess="1" is the force kill; WiX has no option to wait for it to complete, hence this step.
+         With XdmKillBeforeValidate below, this only still finds other users' XDM. -->
+    <SetProperty Id="XdmWaitAfterClose" Sequence="execute" Before="XdmWaitAfterClose"
+                 Value="&quot;[System64Folder]waitfor.exe&quot; /t 5 XdmInstallerPause" />
+    <CustomAction Id="XdmWaitAfterClose" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixQuietExec"
+                  Execute="deferred" Impersonate="no" Return="ignore" />
+    <!-- The close step runs after InstallValidate, whose files-in-use check would find the installing user's XDM
+         and show "close Xtreme Download Manager" with Retry/Ignore/Exit (seen, Windows 11 ARM, 9.0.3). So kill that
+         XDM first: an immediate step, run as the installing user, which reaches only their own XDM; other users'
+         XDM is still ended by the close step. XDM never starts msiexec, so it can't take the installer down with
+         it. The immediate WixQuietExec reads its command from WixQuietExecCmdLine (qtexecca.cpp). taskkill.exe is
+         a Windows built-in; it fails when no XDM is running, hence Return="ignore".
+         The Restart Manager stays on (no MSIRESTARTMANAGERCONTROL): the legacy check it replaces matches files by
+         name, so every app using the System32 vcruntime140.dll/msvcp140.dll (Notepad, Edge, OneDrive) showed up
+         as holding runtime\bin's copies. The Restart Manager looks at the files actually open. -->
+    <SetProperty Id="WixQuietExecCmdLine" Sequence="execute" Before="XdmKillBeforeValidate"
+                 Value="&quot;[System64Folder]taskkill.exe&quot; /f /im xdm-app.exe" />
+    <CustomAction Id="XdmKillBeforeValidate" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixQuietExec"
+                  Execute="immediate" Return="ignore" />
+
+    <InstallExecuteSequence>
+      <Custom Action="XdmKillBeforeValidate" Before="InstallValidate" />
+      <Custom Action="XdmWaitAfterClose" After="Wix4CloseApplications_$(sys.BUILDARCHSHORT)" Condition="XDMWASRUNNING" />
+      <Custom Action="XdmRemoveStoreXdm8" Before="InstallFinalize"
+              Condition="STOREXDM8 AND REMOVESTOREXDM = 1 AND NOT Installed AND NOT REMOVE" />
+    </InstallExecuteSequence>
+
+
+    <Icon Id="XdmIcon" SourceFile="$(var.IconFile)" />
+    <Property Id="ARPPRODUCTICON" Value="XdmIcon" />
+
+    <!-- Per-user installs (MSIINSTALLPERUSER=1) are redirected to %LOCALAPPDATA%\Programs\XDM. -->
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="XDM" />
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="Xtreme Download Manager" Level="1">
+      <ComponentGroupRef Id="AppImage" />
+      <ComponentGroupRef Id="AppImageGc" />
+      <ComponentGroupRef Id="Shortcuts" />
+      <ComponentGroupRef Id="AutoStart" />
+      <ComponentGroupRef Id="UrlScheme" />
+      <ComponentGroupRef Id="Firewall" />
+    </Feature>
+
+    <!-- UI: licence, install folder, and "Launch Xtreme Download Manager" on the last page. -->
+    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+    <WixVariable Id="WixUILicenseRtf" Value="$(var.LicenseRtf)" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch Xtreme Download Manager" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+    <!-- Unelevated: XDM must run as the logged-in user even when msiexec itself was started elevated, or it
+         would start in the wrong session and profile.
+         The target is set on Finish, not by a <Property>: a Property value is a literal (WIX1077), while a
+         Publish value is formatted when the button is clicked, so it is the folder the user chose.
+         The Property itself must still exist: WiX's Util library references it (WIX0094 without it). Its
+         placeholder value has no [...], so no WIX1077; Finish replaces it before the launch. -->
+    <Property Id="WixUnelevatedShellExecTarget" Value="xdm-app.exe" />
+    <UI>
+      <Publish Dialog="ExitDialog" Control="Finish" Property="WixUnelevatedShellExecTarget"
+               Value="[INSTALLFOLDER]xdm-app.exe" Order="1"
+               Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" />
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction"
+               Value="Wix4UnelevatedShellExec_$(sys.BUILDARCHSHORT)" Order="2"
+               Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" />
+      <!-- XdmOldStoreDlg goes between the licence and the install folder, only when XDM 8 from the Store was found.
+           These NewDialog events have a higher Order than WixUI_InstallDir's own, so they win when their condition
+           holds; otherwise the standard ones apply. -->
+      <Publish Dialog="LicenseAgreementDlg" Control="Next" Event="NewDialog" Value="XdmOldStoreDlg" Order="10"
+               Condition="LicenseAccepted = &quot;1&quot; AND STOREXDM8" />
+      <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog" Value="XdmOldStoreDlg" Order="10"
+               Condition="STOREXDM8" />
+      <!-- XdmOptionsDlg goes between the install folder and Ready to install, on every fresh install. No
+           condition on Next: WiX 7's InstallDirDlg checks the folder with CheckTargetPath, which stops the
+           button's events when it is invalid, and never sets WIXUI_INSTALLDIR_VALID (a condition on it skipped
+           the page). Back has WixUI_InstallDir's own condition. -->
+      <Publish Dialog="InstallDirDlg" Control="Next" Event="NewDialog" Value="XdmOptionsDlg" Order="10" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="XdmOptionsDlg" Order="10"
+               Condition="NOT Installed" />
+
+      <!-- §5.9: a per-user install (command line only) can't add a firewall rule, so the box is greyed out and
+           unticked there, and the note says why. -->
+      <Dialog Id="XdmOptionsDlg" Width="370" Height="270" Title="!(loc.InstallDirDlg_Title)">
+        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no"
+                 Text="!(loc.InstallDirDlgBannerBitmap)" />
+        <Control Id="Title" Type="Text" X="15" Y="6" Width="270" Height="15" Transparent="yes" NoPrefix="yes"
+                 Text="{\WixUI_Font_Title}Firewall" />
+        <Control Id="Description" Type="Text" X="25" Y="23" Width="280" Height="15" Transparent="yes" NoPrefix="yes"
+                 Text="Add a Windows Firewall exception for torrents." />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="Info" Type="Text" X="20" Y="60" Width="330" Height="40" NoPrefix="yes"
+                 Text="Torrents download faster when other computers can connect to yours. Windows Firewall blocks these incoming connections until they are allowed." />
+        <Control Id="FirewallCheckBox" Type="CheckBox" X="20" Y="104" Width="330" Height="18"
+                 Property="XDMFIREWALL" CheckBoxValue="1"
+                 DisableCondition="MSIINSTALLPERUSER = 1"
+                 Text="Add Windows Firewall exception (recommended)" />
+        <Control Id="Note" Type="Text" X="20" Y="130" Width="330" Height="60" NoPrefix="yes"
+                 HideCondition="MSIINSTALLPERUSER = 1"
+                 Text="Adds an incoming rule for Xtreme Download Manager only. It is removed when Xtreme Download Manager is uninstalled. Without it, Windows asks the first time a torrent starts." />
+        <Control Id="PerUserNote" Type="Text" X="20" Y="130" Width="330" Height="60" NoPrefix="yes" Hidden="yes"
+                 ShowCondition="MSIINSTALLPERUSER = 1"
+                 Text="Needs an install for all users. Windows asks the first time a torrent starts." />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)">
+          <Publish Event="NewDialog" Value="InstallDirDlg" />
+        </Control>
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes"
+                 Text="!(loc.WixUINext)">
+          <Publish Event="NewDialog" Value="VerifyReadyDlg" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes"
+                 Text="!(loc.WixUICancel)">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+      </Dialog>
+
+      <Dialog Id="XdmOldStoreDlg" Width="370" Height="270" Title="!(loc.InstallDirDlg_Title)">
+        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no"
+                 Text="!(loc.InstallDirDlgBannerBitmap)" />
+        <Control Id="Title" Type="Text" X="15" Y="6" Width="270" Height="15" Transparent="yes" NoPrefix="yes"
+                 Text="{\WixUI_Font_Title}Older version found" />
+        <Control Id="Description" Type="Text" X="25" Y="23" Width="280" Height="15" Transparent="yes" NoPrefix="yes"
+                 Text="Xtreme Download Manager 8 from the Microsoft Store is installed." />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="Info" Type="Text" X="20" Y="60" Width="330" Height="40" NoPrefix="yes"
+                 Text="Both versions use the same browser connection and can't run at the same time. Setup can remove the old version for your account." />
+        <Control Id="RemoveCheckBox" Type="CheckBox" X="20" Y="104" Width="330" Height="18"
+                 Property="REMOVESTOREXDM" CheckBoxValue="1"
+                 Text="Remove Xtreme Download Manager 8 (Microsoft Store version)" />
+        <Control Id="Note" Type="Text" X="20" Y="130" Width="330" Height="60" NoPrefix="yes"
+                 Text="Its settings and download list are removed with it; downloaded files stay where they are. If you keep it, uninstall it later from Settings &gt; Apps &gt; Installed apps." />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)">
+          <Publish Event="NewDialog" Value="LicenseAgreementDlg" />
+        </Control>
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes"
+                 Text="!(loc.WixUINext)">
+          <Publish Event="NewDialog" Value="InstallDirDlg" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes"
+                 Text="!(loc.WixUICancel)">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+      </Dialog>
+    </UI>
+
+    <!-- The Run value and the xdm-app:// keys are the AutoStart and UrlScheme components below (§5.4). -->
+  </Package>
+
+  <Fragment>
+    <!-- The whole jpackage app image: xdm-app.exe, app\ (FlatLaf DLL; Conscrypt DLL on x64;
+         jit-directives.json on arm64) and
+         runtime\, whose lib\modules holds the app classes (module xdm.app). The launcher configs and
+         archives are AppImageGc's. Cabinets store file times as local time, so installed mtimes are off by
+         the build/install time-zone gap; AppCDS doesn't check the runtime image's mtime (§5.6). -->
+    <ComponentGroup Id="AppImage" Directory="INSTALLFOLDER">
+      <Files Include="!(bindpath.AppImage)\**">
+        <Exclude Files="!(bindpath.AppImage)\app\xdm-app.cfg" />
+        <Exclude Files="!(bindpath.AppImage)\app\xdm-app.cfg.zgc" />
+        <Exclude Files="!(bindpath.AppImage)\app\xdm.jsa" />
+        <Exclude Files="!(bindpath.AppImage)\app\xdm-zgc.jsa" />
+      </Files>
+    </ComponentGroup>
+  </Fragment>
+
+  <Fragment>
+    <!-- §5.8: one collector per install, G1 or ZGC (XdmGc): its launcher config as app\xdm-app.cfg and its
+         AppCDS archive. The two config components install the same file name, so their GUIDs are fixed here
+         (a derived GUID would be the same for both); keep them in every version, so an update on the same
+         machine shares the component. The archives have their own names, so their GUIDs are derived. -->
+    <ComponentGroup Id="AppImageGc" Directory="INSTALLFOLDER" Subdirectory="app">
+      <Component Id="LauncherCfgG1" Guid="C2753277-7FCA-41EA-93CA-1EB8C5D80166" Transitive="yes"
+                 Condition="XdmGc &lt;&gt; &quot;zgc&quot;">
+        <File Id="LauncherCfgG1" Source="!(bindpath.AppImage)\app\xdm-app.cfg" Name="xdm-app.cfg" />
+      </Component>
+      <Component Id="LauncherCfgZgc" Guid="41D8A2E8-626C-4E5F-B0D1-7F46D883E4C2" Transitive="yes"
+                 Condition="XdmGc = &quot;zgc&quot;">
+        <File Id="LauncherCfgZgc" Source="!(bindpath.AppImage)\app\xdm-app.cfg.zgc" Name="xdm-app.cfg" />
+      </Component>
+      <Component Id="CdsArchiveG1" Transitive="yes" Condition="XdmGc &lt;&gt; &quot;zgc&quot;">
+        <File Id="CdsArchiveG1" Source="!(bindpath.AppImage)\app\xdm.jsa" />
+      </Component>
+      <Component Id="CdsArchiveZgc" Transitive="yes" Condition="XdmGc = &quot;zgc&quot;">
+        <File Id="CdsArchiveZgc" Source="!(bindpath.AppImage)\app\xdm-zgc.jsa" />
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+
+  <Fragment>
+    <!-- HKMU is HKLM for a per-machine install and HKCU for a per-user one; the value doubles as the marker
+         the launch conditions above look for. -->
+    <ComponentGroup Id="Shortcuts">
+      <Component Id="StartMenuShortcut" Directory="ProgramMenuFolder">
+        <Shortcut Id="StartMenuShortcut" Name="Xtreme Download Manager - XDM" Description="Xtreme Download Manager"
+                  Target="[INSTALLFOLDER]xdm-app.exe" WorkingDirectory="INSTALLFOLDER" />
+        <!-- 9.0.1 named it "Xtreme Download Manager". Its removal deletes that shortcut since 9.0.9 removes the
+             old version first (§5.1); kept for a 9.0.1 shortcut left behind by an earlier upgrade. -->
+        <RemoveFile Id="OldStartMenuShortcut" Name="Xtreme Download Manager.lnk" On="install" />
+        <RegistryValue Root="HKMU" Key="Software\XDM" Name="Installed" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+      <!-- [ProductCode] is written into the shortcut at install time. Every build has a new ProductCode; an update
+           removes the old version (and its shortcut) first, then writes this one. msiexec /x works without
+           elevation for a per-user install. -->
+      <Component Id="UninstallShortcut" Directory="ProgramMenuFolder">
+        <Shortcut Id="UninstallShortcut" Name="Uninstall Xtreme Download Manager"
+                  Description="Uninstall Xtreme Download Manager"
+                  Target="[System64Folder]msiexec.exe" Arguments="/x [ProductCode]" />
+        <RegistryValue Root="HKMU" Key="Software\XDM" Name="UninstallShortcut" Type="integer" Value="1"
+                       KeyPath="yes" />
+      </Component>
+      <Component Id="DesktopShortcut" Directory="DesktopFolder">
+        <Shortcut Id="DesktopShortcut" Name="Xtreme Download Manager" Description="Xtreme Download Manager"
+                  Target="[INSTALLFOLDER]xdm-app.exe" WorkingDirectory="INSTALLFOLDER" />
+        <RegistryValue Root="HKMU" Key="Software\XDM" Name="DesktopShortcut" Type="integer" Value="1"
+                       KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+
+  <Fragment>
+    <!-- §5.4: start on login, for the installing user (HKCU in both scopes: an HKLM value can't be switched off
+         per user without elevation). The app never writes it at startup, which antivirus heuristics flagged; its
+         settings toggle and Task Manager switch it through Explorer\StartupApproved\Run, which MSI never
+         touches, so a repair or upgrade rewriting this value keeps autostart off when the user turned it off.
+         Installed on a fresh install, and on an upgrade only when the entry exists: 9.0.x and XDM 8 deleted it
+         when switched off (a Task Manager disable keeps it, and its flag). Same name as XDM 8. The old version
+         (XDM 8 or 9) is removed before this install (§5.1) and deletes the value; XDM_RUN was read before that,
+         so the condition still holds and the value is written again. Not transitive: a repair doesn't
+         re-evaluate the condition. Never for LocalSystem (S-1-5-18): a deployment tool installing as SYSTEM
+         would write it into SYSTEM's profile, where no one logs in; users turn it on from XDM's banner.
+         Uninstall removes it. -->
+    <ComponentGroup Id="AutoStart" Directory="INSTALLFOLDER">
+      <Component Id="AutoStartRunValue"
+                 Condition="UserSID &lt;&gt; &quot;S-1-5-18&quot; AND (NOT WIX_UPGRADE_DETECTED OR XDM_RUN)">
+        <RegistryValue Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="XDM" Type="string"
+                       Value="&quot;[INSTALLFOLDER]xdm-app.exe&quot; --minimized" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+
+  <Fragment>
+    <!-- §5.4: xdm-app:// lets a browser start XDM by opening a link. HKMU: HKLM\Software\Classes for a per-machine
+         install, so every user (and a SYSTEM install) gets it; HKCU for a per-user one. The app never writes or
+         reads these keys. Not minimized: following a link is asking to see XDM. 9.0.x wrote the same keys in
+         HKCU with the same command, which still wins for that user and is harmless. Removed on uninstall. -->
+    <ComponentGroup Id="UrlScheme" Directory="INSTALLFOLDER">
+      <Component Id="UrlSchemeKeys">
+        <RegistryKey Root="HKMU" Key="Software\Classes\xdm-app">
+          <RegistryValue Type="string" Value="URL:Xtreme Download Manager Protocol" KeyPath="yes" />
+          <!-- The marker that makes the key a URL scheme; its (empty) data is ignored. -->
+          <RegistryValue Name="URL Protocol" Type="string" Value="" />
+          <RegistryKey Key="shell\open\command">
+            <RegistryValue Type="string" Value="&quot;[INSTALLFOLDER]xdm-app.exe&quot; &quot;%1&quot;" />
+          </RegistryKey>
+        </RegistryKey>
+      </Component>
+      <!-- magnet: links and .torrent files (torrent.md 3e): registered as a choice only, never as the default.
+           XDM's own ProgIds, listed under Capabilities and RegisteredApplications so Windows offers XDM in
+           Default apps and "Open with"; Software\Classes\magnet and the .torrent default are left alone
+           (another client's choice stays). OpenWithProgids adds XDM to .torrent's "Open with" list. -->
+      <Component Id="TorrentAssociationKeys">
+        <RegistryKey Root="HKMU" Key="Software\Classes\XDM.Magnet">
+          <RegistryValue Type="string" Value="URL:Magnet link" KeyPath="yes" />
+          <RegistryValue Name="URL Protocol" Type="string" Value="" />
+          <RegistryKey Key="shell\open\command">
+            <RegistryValue Type="string" Value="&quot;[INSTALLFOLDER]xdm-app.exe&quot; &quot;%1&quot;" />
+          </RegistryKey>
+        </RegistryKey>
+        <RegistryKey Root="HKMU" Key="Software\Classes\XDM.Torrent">
+          <RegistryValue Type="string" Value="BitTorrent file" />
+          <RegistryKey Key="DefaultIcon">
+            <RegistryValue Type="string" Value="&quot;[INSTALLFOLDER]xdm-app.exe&quot;,0" />
+          </RegistryKey>
+          <RegistryKey Key="shell\open\command">
+            <RegistryValue Type="string" Value="&quot;[INSTALLFOLDER]xdm-app.exe&quot; &quot;%1&quot;" />
+          </RegistryKey>
+        </RegistryKey>
+        <RegistryValue Root="HKMU" Key="Software\Classes\.torrent\OpenWithProgids" Name="XDM.Torrent" Type="string" Value="" />
+        <RegistryKey Root="HKMU" Key="Software\Xtreme Download Manager\Capabilities">
+          <RegistryValue Name="ApplicationName" Type="string" Value="Xtreme Download Manager" />
+          <RegistryValue Name="ApplicationDescription" Type="string" Value="Download manager with torrent support" />
+          <RegistryValue Key="URLAssociations" Name="magnet" Type="string" Value="XDM.Magnet" />
+          <RegistryValue Key="FileAssociations" Name=".torrent" Type="string" Value="XDM.Torrent" />
+        </RegistryKey>
+        <RegistryValue Root="HKMU" Key="Software\RegisteredApplications" Name="Xtreme Download Manager"
+                       Type="string" Value="Software\Xtreme Download Manager\Capabilities" />
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+
+  <Fragment>
+    <!-- §5.9: an incoming Windows Firewall rule for xdm-app.exe, so torrent peers can connect without the Defender
+         prompt. Tied to the program, not a port: the listen port is random per install and can be changed. All
+         protocols (TCP for peers, UDP for DHT and uTP), all profiles. Added through the Firewall API by the
+         extension's elevated custom action; IgnoreFailure so a policy-managed firewall can't fail the install.
+         Never for a per-user install (no elevation). A block rule the user created by dismissing the prompt
+         earlier still wins; it is left alone. Uninstall removes the rule.
+         The two components save the choice for the next update (XDMFIREWALL_SAVED). They share a key path, so
+         their GUIDs are fixed here (a derived GUID would be the same for both); keep them in every version. -->
+    <ComponentGroup Id="Firewall" Directory="INSTALLFOLDER">
+      <Component Id="TorrentFirewallRule" Guid="8EFC146D-BD6A-4204-A741-E0661AFD0305"
+                 Condition="XDMFIREWALL = &quot;1&quot; AND ALLUSERS = 1 AND Privileged">
+        <fw:FirewallException Id="XdmTorrentIn" Name="Xtreme Download Manager (torrents)"
+                              Description="Incoming torrent connections to Xtreme Download Manager"
+                              Program="[INSTALLFOLDER]xdm-app.exe" Profile="all" IgnoreFailure="yes" />
+        <RegistryValue Root="HKLM" Key="Software\XDM" Name="FirewallRule" Type="string" Value="1" KeyPath="yes" />
+      </Component>
+      <Component Id="TorrentFirewallDeclined" Guid="724B024B-3083-468F-B81C-209DDB8B019E"
+                 Condition="NOT (XDMFIREWALL = &quot;1&quot;) AND ALLUSERS = 1 AND Privileged">
+        <RegistryValue Root="HKLM" Key="Software\XDM" Name="FirewallRule" Type="string" Value="0" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+</Wix>

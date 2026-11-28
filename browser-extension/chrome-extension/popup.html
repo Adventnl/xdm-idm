@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <script src="preview.js"></script>
+  <script src="popup.js"></script>
+  <link rel="stylesheet" href="styles.css">
+</head>
+
+<body>
+  <header class="app-header">
+    <h1>XDM Integration Module</h1>
+    <label class="toggle header-toggle" title="Browser monitoring">
+      <input type="checkbox" id="chk" aria-label="Browser monitoring">
+      <span class="track"></span>
+    </label>
+  </header>
+
+  <div class="update-banner" id="outdated" hidden>
+    <div class="notice warn">
+      <h2>Please update XDM</h2>
+      <p><span id="outdatedVersion">This version of XDM</span> is older than this extension needs (XDM 9.0.9
+        or newer). Some downloads and videos may not work.
+        <a id="outdatedLink" href="https://xtremedownloadmanager.com/download/" target="_blank" rel="noopener">Update
+          XDM</a></p>
+    </div>
+  </div>
+
+  <ul class="video-list" id="list"></ul>
+
+  <div class="empty-state" id="empty" hidden>
+    <svg class="glyph" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1.5" aria-hidden="true">
+      <rect x="2" y="5" width="20" height="14" rx="2" />
+      <path d="M10 9.5v5l4-2.5-4-2.5z" fill="currentColor" stroke="none" />
+    </svg>
+    <p>No videos detected on this page</p>
+    <p class="hint">Start playing a video and it will show up here.</p>
+  </div>
+
+  <div class="page-body" id="blockedSite" hidden>
+    <div class="notice">
+      <h2>XDM stays off YouTube</h2>
+      <p>Videos and links on this site are not captured. Downloads here are left to the browser.</p>
+    </div>
+  </div>
+
+  <div class="actions" id="actions" hidden>
+    <button class="text-button" id="format" type="button" aria-expanded="false">More formats</button>
+    <div class="separator"></div>
+    <button class="text-button" id="clear" type="button">Clear list</button>
+  </div>
+  <p class="hint-text" id="formatHint" hidden>
+    XDM captures the quality the page is playing. Pick another quality in the player and it will
+    appear here as a separate item.
+  </p>
+
+  <footer class="app-footer">
+    <button class="text-button footer-action" id="bulk" type="button">Grab all links for this page…</button>
+    <label class="toggle small" id="previewsToggle">
+      <span>Video previews</span>
+      <input type="checkbox" id="previews">
+      <span class="track"></span>
+    </label>
+  </footer>
+
+  <!-- One row of the list. Filled in by popup.js with textContent - titles come from web pages. -->
+  <template id="rowTemplate">
+    <li class="video-row">
+      <button class="video-item" type="button">
+        <span class="thumb">
+          <span class="play-badge">
+            <svg width="8" height="9" viewBox="0 0 8 9" aria-hidden="true">
+              <path d="M1 0.8v7.4c0 .5.5.8.9.5l5.6-3.7a.6.6 0 0 0 0-1L1.9.3C1.5 0 1 .3 1 .8z" fill="currentColor" />
+            </svg>
+          </span>
+          <!-- Shown instead of the play badge for a subtitle file: a caption box with two lines of text. -->
+          <span class="cc-badge">
+            <svg width="16" height="12" viewBox="0 0 16 12" fill="none" stroke="currentColor"
+              stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+              <rect x="0.75" y="0.75" width="14.5" height="10.5" rx="2.25" />
+              <path d="M4 6h8" />
+              <path d="M5.5 8.5h5" />
+            </svg>
+          </span>
+        </span>
+        <span class="video-body">
+          <span class="video-title"></span>
+          <span class="video-meta">
+            <span class="kind-badge format-badge" hidden></span>
+            <span class="format-badge" hidden></span>
+            <span class="video-size"></span>
+          </span>
+        </span>
+        <svg class="glyph download" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3v11" />
+          <path d="M7.5 10.5 12 15l4.5-4.5" />
+          <path d="M4 19h16" />
+        </svg>
+      </button>
+    </li>
+  </template>
+</body>
+
+</html>
