@@ -72,7 +72,8 @@ object BrowserIntegration {
         "safari-web-extension://"
     )
     private val stateChangingPaths =
-        setOf("/download", "/media", "/vid", "/batch", "/clear", "/clear-tab", "/tab-update", "/show", "/poll", "/preview")
+        setOf("/download", "/media", "/vid", "/video-page", "/batch", "/clear", "/clear-tab", "/tab-update", "/show", "/poll", "/preview")
+    private val youtubeVideoPage = Regex("""https://www\.youtube\.com/watch\?v=[A-Za-z0-9_-]{11}""")
 
     /** What [acquire] found when it tried to take ownership of [PORT]. */
     sealed interface Acquired {
@@ -199,6 +200,10 @@ object BrowserIntegration {
         }
         if (context.requestPath == "/preview") {
             onPreviewMessage(context)
+            return
+        }
+        if (context.requestPath == "/video-page") {
+            onVideoPageMessage(context)
             return
         }
         // A message that fails must still be answered: the extension takes a request without a reply
@@ -386,6 +391,22 @@ object BrowserIntegration {
         Logger.info("Received video download message..")
         decodeBody<ExtensionMessage>(context)?.let { CaptureHandler.onVideoPicked(it) }
     }
+
+    private fun onVideoPageMessage(context: RequestContext) {
+        val url = runCatching { decodeBody<VideoPageRequest>(context) }.getOrNull()?.url
+        if (url == null || !youtubeVideoPage.matches(url)) {
+            context.statusCode = 400
+            context.statusMessage = "Bad Request"
+        } else {
+            AppContext.app.openVideoPage(url)
+            context.statusCode = 204
+            context.statusMessage = "No Content"
+        }
+        context.sendResponse()
+    }
+
+    @Serializable
+    private data class VideoPageRequest(val url: String)
 
     private fun onMediaMessage(context: RequestContext) {
         Logger.info("Received media message..")

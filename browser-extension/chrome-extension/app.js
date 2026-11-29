@@ -56,7 +56,8 @@ function isOutdatedXdm(version) {
 }
 
 export default class App {
-    constructor() {
+    constructor({ handleVideoDownload } = {}) {
+        this.handleVideoDownload = handleVideoDownload;
         this.logger = new Logger();
         this.videoList = [];
         this.blockedHosts = [];
@@ -319,16 +320,17 @@ export default class App {
         // worker last ran.
         chrome.runtime.onStartup.addListener(() => this.connector.tryConnect("browser startup"));
         chrome.runtime.onInstalled.addListener((details) => {
+            this.installContextMenu();
             this.connector.resetAlarms();
             this.connector.tryConnect("extension installed");
-            if (details && details.reason === "install") {
+            if (!this.handleVideoDownload && details && details.reason === "install") {
                 chrome.tabs.create({ url: WELCOME_URL }).catch(() => { });
             }
         });
         this.requestWatcher.register();
         chrome.permissions.onAdded.addListener(() => this.refreshHostAccess());
         chrome.permissions.onRemoved.addListener(() => this.refreshHostAccess());
-        this.attachContextMenu();
+        chrome.contextMenus.onClicked.addListener(this.onMenuClicked.bind(this));
         chrome.tabs.onActivated.addListener(this.onTabActivated.bind(this));
         chrome.commands.onCommand.addListener(this.onCommand.bind(this));
         // The picker removes its observer script itself, but not if its window was closed mid-reload.
@@ -528,43 +530,23 @@ export default class App {
 
     // For the context menu only: those links were never requested by the browser, so there is no
     // observed request to replay and the cookies have to be looked up instead.
-    triggerDownload(url, file, referer, size, mime) {
-        // Nothing is taken from YouTube (blocked-sites.js), nor from a link on one of its pages.
+    async triggerDownload(url, referer, tabId) {
+        // YouTube watch pages use the video handoff instead of direct file replay.
         if (isBlockedUrl(url) || isBlockedUrl(referer)) {
             this.logger.log("Not sending a link from a blocked site: " + url);
             return;
         }
-        chrome.cookies.getAll({ "url": url }, cookies => {
-            let cookieStr = undefined;
-            if (cookies) {
-                cookieStr = cookies.map(cookie => cookie.name + "=" + cookie.value).join("; ");
-            }
-            let requestHeaders = { "User-Agent": [navigator.userAgent] };
-            if (referer) {
-                requestHeaders["Referer"] = [referer];
-            }
-            let responseHeaders = {};
-            if (size) {
-                let fz = +size;
-                if (fz > 0) {
-                    responseHeaders["Content-Length"] = [fz];
-                }
-            }
-            if (mime) {
-                responseHeaders["Content-Type"] = [mime];
-            }
-            let data = {
-                url: url,
-                cookie: cookieStr,
-                requestHeaders: requestHeaders,
-                responseHeaders: responseHeaders,
-                filename: file,
-                fileSize: size,
-                mimeType: mime
-            };
-            this.logger.log(data);
-            this.connector.postMessage("/download", data);
-        });
+        const storeId = await this.cookieStoreOf(tabId);
+        const cookies = await chrome.cookies.getAll({ url, storeId }).catch(() => []);
+        const cookie = cookies.map(({ name, value }) => name + "=" + value).join("; ");
+        const requestHeaders = { "User-Agent": [navigator.userAgent] };
+        if (referer) {
+            requestHeaders["Referer"] = [referer];
+        }
+        await this.connector.postMessage("/download", { url, cookie, requestHeaders, responseHeaders: {} });
+        if (!this.connector.isConnected()) {
+            await chrome.tabs.create({ url: chrome.runtime.getURL("error.html") });
+        }
     }
 
     diconnect() {
@@ -592,6 +574,7 @@ export default class App {
                         xdmVersion: this.xdmVersion,
                         updateUrl: XDM_DOWNLOAD_URL,
                         blockedSite: blocked,
+                        videoPageDownloads: !!this.handleVideoDownload,
                         list: blocked ? [] : this.videosForTab(tabId)
                     });
                 });
@@ -648,7 +631,7 @@ export default class App {
         if (!this.isSupportedProtocol(url)) {
             return;
         }
-        this.triggerDownload(url, null, info.pageUrl, null, null);
+        this.triggerDownload(url, info.pageUrl, tab?.id);
     }
 
     sendImageToXDM(info, tab) {
@@ -661,12 +644,14 @@ export default class App {
         if (!this.isSupportedProtocol(url)) {
             return;
         }
-        this.triggerDownload(url, null, info.pageUrl, null, null);
+        this.triggerDownload(url, info.pageUrl, tab?.id);
     }
 
     onMenuClicked(info, tab) {
         if (info.menuItemId == "download-any-link") {
-            this.sendLinkToXDM(info, tab);
+            if (!this.handleVideoDownload?.(info, tab)) {
+                this.sendLinkToXDM(info, tab);
+            }
         }
         if (info.menuItemId == "download-image-link") {
             this.sendImageToXDM(info, tab);
@@ -679,14 +664,12 @@ export default class App {
         }
     }
 
-    attachContextMenu() {
-        // Menu items outlive the service worker, so every restart would otherwise fail on a
-        // duplicate id. Start from a clean slate instead.
+    installContextMenu() {
         chrome.contextMenus.removeAll(() => {
             chrome.contextMenus.create({
                 id: 'download-any-link',
-                title: "Download with Internet Download Manager",
-                contexts: ["link", "video", "audio", "all"]
+                title: this.handleVideoDownload ? "Download with XDM-IDM" : "Download with Internet Download Manager",
+                contexts: ["all"]
             });
 
             chrome.contextMenus.create({
@@ -707,8 +690,6 @@ export default class App {
                 contexts: ["selection"]
             });
         });
-
-        chrome.contextMenus.onClicked.addListener(this.onMenuClicked.bind(this));
     }
 
     onCommand(command, tab) {

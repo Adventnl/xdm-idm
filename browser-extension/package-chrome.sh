@@ -8,7 +8,7 @@
 #   - every <script src> / stylesheet in the HTML pages is a local file that exists
 #   - no remotely hosted code and no eval / new Function (MV3 forbids both)
 #
-# Usage: browser-extension/package-chrome.sh
+# Usage: browser-extension/package-chrome.sh [--developer]
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -19,6 +19,29 @@ fail() { echo "error: $*" >&2; exit 1; }
 
 command -v node >/dev/null || fail "node is needed to read manifest.json"
 command -v zip >/dev/null || fail "zip not found"
+
+PACKAGE=xdm-chrome
+if [[ ${1:-} == "--developer" && $# == 1 ]]; then
+    PACKAGE=xdm-chrome-developer
+    mkdir -p "$OUT_DIR"
+    STAGE="$(mktemp -d "$OUT_DIR/.chrome-developer.XXXXXX")"
+    trap 'rm -rf "$STAGE"' EXIT
+    cp -R "$SRC/." "$STAGE/"
+    cp "$HERE/chrome-developer/"* "$STAGE/"
+    SRC="$STAGE"
+    node -e '
+const fs = require("node:fs");
+const path = process.argv[1];
+const m = JSON.parse(fs.readFileSync(path, "utf8"));
+m.name = m.action.default_title = "XDM-IDM";
+m.description = "Send downloads and YouTube video pages to XDM-IDM.";
+m.homepage_url = "https://github.com/Adventnl/xdm-idm";
+m.background.service_worker = "developer.js";
+fs.writeFileSync(path, JSON.stringify(m, null, 4) + "\n");
+' "$SRC/manifest.json"
+elif [[ $# != 0 ]]; then
+    fail "usage: $0 [--developer]"
+fi
 
 # --- manifest ----------------------------------------------------------------
 VERSION="$(node -e '
@@ -62,9 +85,16 @@ fi
 
 # --- zip ---------------------------------------------------------------------
 mkdir -p "$OUT_DIR"
-ZIP="$OUT_DIR/xdm-chrome-$VERSION.zip"
+ZIP="$OUT_DIR/$PACKAGE-$VERSION.zip"
 rm -f "$ZIP"
 (cd "$SRC" && zip -q -r -X "$ZIP" . -x '.*' -x '*/.*')
+
+if [[ "$PACKAGE" == "xdm-chrome-developer" ]]; then
+    UNPACKED="$OUT_DIR/$PACKAGE"
+    rm -rf "$UNPACKED"
+    mv "$STAGE" "$UNPACKED"
+    echo "Load unpacked: $UNPACKED"
+fi
 
 echo "Built $ZIP ($(du -h "$ZIP" | cut -f1 | tr -d ' '), version $VERSION)"
 unzip -Z1 "$ZIP" | sort | sed 's/^/  /'

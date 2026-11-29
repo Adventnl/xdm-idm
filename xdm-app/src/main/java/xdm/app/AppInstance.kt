@@ -60,6 +60,8 @@ interface IAppInstance {
 
     fun showAppWindow()
 
+    fun openVideoPage(url: String)
+
     /**
      * Reports a failure that stops XDM from starting at all. Blocks until the user dismisses it,
      * because the caller exits right afterwards.
@@ -194,6 +196,10 @@ class AppInstance : IAppInstance {
 
     override fun openTorrent(source: String) {
         runOnUIThread { AppMenuHandler.showTorrentDialog(mainWindowOnScreen(), source) }
+    }
+
+    override fun openVideoPage(url: String) {
+        runOnUIThread { AppMenuHandler.showVideoDialog(mainWindowOnScreen(), url) }
     }
 
     /**

@@ -48,8 +48,11 @@ object SingleWindows {
     private val open = HashMap<Any, Window>()
 
     /** Brings forward the window open under [key], or shows the one [create] makes. */
-    fun show(key: Any, create: () -> Window) {
-        open[key]?.takeIf { it.isDisplayable }?.let { bringToFront(it); return }
+    fun show(key: Any, create: () -> Window): Window {
+        open[key]?.takeIf { it.isDisplayable }?.let {
+            bringToFront(it)
+            return it
+        }
         val window = create()
         open[key] = window
         window.addWindowListener(object : WindowAdapter() {
@@ -58,5 +61,6 @@ object SingleWindows {
             }
         })
         window.isVisible = true
+        return window
     }
 }

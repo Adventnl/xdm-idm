@@ -99,7 +99,7 @@ import javax.swing.event.DocumentListener
  * tool work, whose results are dropped when the inputs changed meanwhile ([generation]) or the
  * dialog closed.
  */
-class VideoDownloadDialog(private val near: Window?) : JFrame() {
+class VideoDownloadDialog(private val near: Window?, pageUrl: String? = null) : JFrame() {
     private val cards = CardLayout()
     private val cardPanel = JPanel(cards)
 
@@ -309,7 +309,7 @@ class VideoDownloadDialog(private val near: Window?) : JFrame() {
         wireEvents()
         picker.reset(null, null, null)
         spnSegments.count = AppContext.config.maxSegments
-        clipboardUrl()?.let { txtUrl.text = it }
+        (pageUrl ?: clipboardUrl())?.let { txtUrl.text = it }
         lblUrlStatus.text = text("VD_ENTER_URL")
         showPage(PAGE_TOOLS)
 
@@ -318,6 +318,14 @@ class VideoDownloadDialog(private val near: Window?) : JFrame() {
         minimumSize = Dimension(MIN_WIDTH.px, minOf(MIN_HEIGHT.px, height))
         setLocationRelativeTo(near)
         refreshTools()
+    }
+
+    fun setPageUrl(url: String) {
+        if (txtUrl.text == url) return
+        stopResolving()
+        txtUrl.text = url
+        autoAdvance = true
+        showPage(if (toolsReady()) PAGE_URL else PAGE_TOOLS)
     }
 
     // ---- layout ---------------------------------------------------------------------------

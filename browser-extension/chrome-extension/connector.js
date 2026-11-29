@@ -1,7 +1,7 @@
 "use strict";
 import Logger from './logger.js';
 
-const APP_BASE_URL = "http://127.0.0.1:8597";
+export const APP_BASE_URL = "http://127.0.0.1:8597";
 
 /**
  * Sent with every request so XDM can tell which extension and version is talking to it, and ask

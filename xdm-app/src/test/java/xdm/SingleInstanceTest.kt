@@ -15,6 +15,10 @@ import java.lang.reflect.Proxy
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
@@ -30,6 +34,7 @@ class SingleInstanceTest {
 
     private lateinit var dir: File
     private val shown = AtomicInteger()
+    private val videoPages = mutableListOf<String>()
     private val strays = mutableListOf<ServerSocket>()
 
     @BeforeEach
@@ -42,8 +47,9 @@ class SingleInstanceTest {
         // facade has to be there; count how often it is asked to show itself.
         AppContext.app = Proxy.newProxyInstance(
             IAppInstance::class.java.classLoader, arrayOf(IAppInstance::class.java)
-        ) { _, method, _ ->
+        ) { _, method, args ->
             if (method.name == "showAppWindow") shown.incrementAndGet()
+            if (method.name == "openVideoPage") synchronized(videoPages) { videoPages.add(args[0] as String) }
             null
         } as IAppInstance
     }
@@ -98,6 +104,29 @@ class SingleInstanceTest {
 
         assertEquals(BrowserIntegration.Acquired.AnotherInstance, outcome)
         assertEquals(1, shown.get(), "the running instance should have been asked to show itself")
+    }
+
+    @Test
+    fun videoPageHandoffRequiresPostAndAValidWatchUrl() {
+        val port = freePort()
+        assertEquals(BrowserIntegration.Acquired.Primary, BrowserIntegration.acquire(emptyArray(), port))
+        BrowserIntegration.serve()
+        val endpoint = URI("http://127.0.0.1:$port/video-page")
+        val url = "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
+        val client = HttpClient.newHttpClient()
+        fun status(request: HttpRequest) =
+            client.send(request, HttpResponse.BodyHandlers.discarding()).statusCode()
+        fun post(origin: String, videoUrl: String) = HttpRequest.newBuilder(endpoint)
+            .header("Origin", origin)
+            .POST(HttpRequest.BodyPublishers.ofString("""{"url":"$videoUrl"}"""))
+            .build()
+
+        val extension = "chrome-extension://example"
+        assertEquals(405, status(HttpRequest.newBuilder(endpoint).GET().build()))
+        assertEquals(403, status(post("https://example.com", url)))
+        assertEquals(400, status(post(extension, "https://www.youtube.com.example/watch?v=aqz-KE-bpKQ")))
+        assertEquals(204, status(post(extension, url)))
+        assertEquals(listOf(url), synchronized(videoPages) { videoPages.toList() })
     }
 
     @Test

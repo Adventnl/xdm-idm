@@ -284,8 +284,9 @@ object AppMenuHandler {
     }
 
     /** "Video download": a page URL resolved by yt-dlp; one dialog at a time (it also manages the tools). */
-    fun showVideoDialog(window: Window?) {
-        SingleWindows.show(VideoDownloadDialog::class) { VideoDownloadDialog(window) }
+    fun showVideoDialog(window: Window?, pageUrl: String? = null) {
+        val dialog = SingleWindows.show(VideoDownloadDialog::class) { VideoDownloadDialog(window, pageUrl) }
+        if (pageUrl != null) (dialog as VideoDownloadDialog).setPageUrl(pageUrl)
     }
 
     fun openFile(window: AppWindow?) {

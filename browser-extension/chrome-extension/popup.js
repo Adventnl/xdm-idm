@@ -93,7 +93,12 @@ class VideoPopup {
         // YouTube (blocked-sites.js): nothing is captured there, so explain that instead of
         // inviting the user to play a video, and offer no bulk picker.
         if (response.blockedSite) {
-            document.getElementById('blockedSite').hidden = false;
+            const notice = document.getElementById('blockedSite');
+            if (response.videoPageDownloads) {
+                notice.querySelector('h2').textContent = 'Download a video';
+                notice.querySelector('p').textContent = 'Right-click a YouTube video page or link and select Download with XDM-IDM.';
+            }
+            notice.hidden = false;
             document.getElementById('bulk').disabled = true;
             return;
         }
