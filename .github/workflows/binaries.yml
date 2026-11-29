@@ -36,7 +36,7 @@ jobs:
           & $compiler "/DAppVersion=$version" "/DAppImage=$image" "/O$PWD\build\dist" packaging/windows/setup.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Check install, launch and uninstall
+      - name: Check install, browser handoff and uninstall
         shell: pwsh
         run: |
           $setup = (Resolve-Path build/dist/Internet-Download-Manager-Setup.exe).Path
@@ -61,6 +61,16 @@ jobs:
               Start-Sleep -Seconds 1
             }
             if (-not $ready) { throw 'App did not start its local browser integration service' }
+
+            $baseUrl = 'http://127.0.0.1:8597'
+            $expectedVersion = (Get-Content -Raw xdm-app/src/main/resources/app-version.json | ConvertFrom-Json).currentVersion
+            $sync = Invoke-RestMethod "$baseUrl/sync" -NoProxy -TimeoutSec 10
+            if ($sync.appVersion -ne $expectedVersion) { throw "Installed app reported version $($sync.appVersion), expected $expectedVersion" }
+
+            $handoff = Invoke-WebRequest "$baseUrl/video-page" -NoProxy -TimeoutSec 10 -Method Post `
+              -Headers @{ Origin = 'chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' } `
+              -ContentType 'application/json' -Body '{"url":"https://www.youtube.com/watch?v=aqz-KE-bpKQ"}'
+            if ($handoff.StatusCode -ne 204) { throw "Video handoff returned HTTP $($handoff.StatusCode)" }
           } finally {
             if (-not $app.HasExited) { Stop-Process -Id $app.Id }
           }
