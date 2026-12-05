@@ -1,8 +1,6 @@
 name: Close stale issues
 
 on:
-  schedule:
-    - cron: "30 1 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
@@ -13,7 +11,7 @@ on:
 permissions:
   issues: write
 
-# A manual run started during the scheduled one would pick the same issues and comment twice.
+# Concurrent runs could pick the same issues and comment twice.
 concurrency:
   group: stale-issues
 
